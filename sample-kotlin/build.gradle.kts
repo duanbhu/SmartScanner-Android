@@ -7,4 +7,8 @@ android {
  compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
  kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17) } }
 }
-dependencies { implementation(project(":scanner-sdk")) }
+dependencies {
+ implementation(project(":scanner-sdk"))
+ implementation(project(if (providers.gradleProperty("smartscannerMLKitBarcode").orNull == "true") ":scanner-barcode-mlkit" else ":scanner-barcode"))
+ if (providers.gradleProperty("smartscannerGoogle").orNull == "true") implementation(project(":scanner-google"))
+}

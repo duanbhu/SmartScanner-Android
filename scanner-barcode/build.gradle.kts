@@ -14,7 +14,7 @@ android {
     publishing { singleVariant("release") { withSourcesJar() } }
 }
 dependencies {
-    api(project(":scanner-core"))
+    api(project(":scanner-engine-api"))
     implementation("com.google.zxing:core:3.5.3")
 }
 afterEvaluate {

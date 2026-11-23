@@ -25,4 +25,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "SmartScanner"
-include(":scanner-core", ":scanner-onnx", ":scanner-barcode", ":scanner-camera", ":scanner-ui", ":scanner-sdk", ":sample-kotlin", ":sample-java")
+include(":scanner-core", ":scanner-onnx", ":scanner-barcode", ":scanner-camera", ":scanner-google", ":scanner-engine-api", ":scanner-barcode-mlkit", ":scanner-ui", ":scanner-sdk", ":sample-kotlin", ":sample-java")

@@ -3,8 +3,11 @@ import android.graphics.Bitmap
 import com.google.zxing.*
 import com.google.zxing.common.HybridBinarizer
 import com.smartscanner.core.*
+import com.smartscanner.engine.BarcodeRecognitionBackend
 /** Local barcode decoding only; this module has no text-recognition backend. */
-class BarcodeDecoder {
+class BarcodeDecoder:BarcodeRecognitionBackend {
+ override fun decodeCodes(image:Bitmap,kinds:Set<ScanKind>)=decode(image,kinds)
+ override fun close(){reader.reset()}
  private val reader=MultiFormatReader()
  fun decode(bitmap:Bitmap,kinds:Set<ScanKind>):List<ScanCandidate> {
   val pixels=IntArray(bitmap.width*bitmap.height);bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)

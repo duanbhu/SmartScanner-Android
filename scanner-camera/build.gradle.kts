@@ -14,13 +14,19 @@ android {
     publishing { singleVariant("release") { withSourcesJar() } }
 }
 dependencies {
+    if (providers.gradleProperty("smartscannerGoogle").orNull == "true") {
+        androidTestImplementation(project(":scanner-google"))
+    }
+    androidTestImplementation(project(":scanner-barcode"))
+    androidTestImplementation("com.google.zxing:core:3.5.3")
+    if (providers.gradleProperty("smartscannerMLKitBarcode").orNull == "true") androidTestImplementation(project(":scanner-barcode-mlkit"))
     androidTestImplementation("androidx.test:runner:1.6.2")
     androidTestImplementation("androidx.test:core:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     implementation(libs.androidx.core.ktx)
     api(project(":scanner-core"))
     implementation(project(":scanner-onnx"))
-    implementation(project(":scanner-barcode"))
+    api(project(":scanner-engine-api"))
     implementation(libs.kotlinx.coroutines.android)
     api("androidx.camera:camera-camera2:1.4.2")
     api("androidx.camera:camera-lifecycle:1.4.2")

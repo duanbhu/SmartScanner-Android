@@ -1,0 +1,1 @@
+-keep class com.smartscanner.barcode.mlkit.MLKitBarcodeBackend { public <init>(); }

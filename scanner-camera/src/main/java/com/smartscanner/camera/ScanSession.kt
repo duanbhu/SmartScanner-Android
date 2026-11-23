@@ -10,11 +10,8 @@ import android.os.PowerManager
 import android.os.SystemClock
 import androidx.core.content.FileProvider
 import androidx.lifecycle.AndroidViewModel
-import com.paddle.ocr.*
-import com.paddle.ocr.model.OCRRunResult
-import com.smartscanner.barcode.BarcodeDecoder
 import com.smartscanner.core.*
-import kotlinx.coroutines.runBlocking
+import com.smartscanner.engine.*
 import org.json.JSONObject
 import org.json.JSONArray
 import java.io.File
@@ -32,7 +29,7 @@ class ScannerViewModel(application:Application):AndroidViewModel(application) {
  val session=ScanSession(application)
  override fun onCleared(){session.close()}
 }
-class ScanSession(context:Context):AutoCloseable {
+class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine=ScannerEngine.ONNX,codeEngine:BarcodeEngine=BarcodeEngine.ZXING):AutoCloseable {
  private val app=context.applicationContext
  private val main=Handler(Looper.getMainLooper())
  private val worker=Executors.newSingleThreadExecutor()
@@ -42,18 +39,31 @@ class ScanSession(context:Context):AutoCloseable {
  private val admitted=AtomicBoolean(false)
  @Volatile private var latestCaptured=Double.NEGATIVE_INFINITY
  private val retryBudget=LocalRetryBudget()
- private var backend:PaddleOCR?=null // worker-owned; never replaced concurrently
- private val barcode=BarcodeDecoder()
+ private var backend:RecognitionBackend?=null // worker-owned; never replaced concurrently
+ private var backendEngine:ScannerEngine?=null
+ private var codeBackend:BarcodeRecognitionBackend?=null
+ private var codeBackendEngine:BarcodeEngine?=null
+ var barcodeEngine:BarcodeEngine=codeEngine; private set
+ private fun codes(engine:BarcodeEngine):BarcodeRecognitionBackend {
+  if(codeBackendEngine!=engine){codeBackend?.close();codeBackend=null;codeBackendEngine=null}
+  return codeBackend?:RecognitionBackends.createBarcode(engine).also{codeBackend=it;codeBackendEngine=engine}
+ }
+ var recognitionEngine:ScannerEngine=engine; private set
+ private var engineError:EngineUnavailableException?=RecognitionBackends.availabilityError(engine)
+ private fun backend(engine:ScannerEngine):RecognitionBackend {
+  if(backendEngine!=engine){backend?.close();backend=null;backendEngine=null}
+  return backend?:RecognitionBackends.create(app,engine).also{backend=it;backendEngine=engine}
+ }
  private var core=ScanCore(ScanConfiguration())
  private var config=core.configuration.snapshot()
  var isConfigured=false; private set
- private var active=true
+ private var active=engineError==null
  private var stopped=false
  private var closed=false
  private var manuallyPaused=false
  private var foreground=true
  private var lastDispatch=Double.NEGATIVE_INFINITY
- var lastError:Throwable?=null; private set
+ var lastError:Throwable?=engineError; private set
  private var failures=0
  private val cleanup=object:Runnable{override fun run(){if(!closed){core.cleanup((SystemClock.elapsedRealtimeNanos()/1000000.0));main.postDelayed(this,1000)}}}
  private var previousStatus=""
@@ -66,51 +76,68 @@ class ScanSession(context:Context):AutoCloseable {
  var fileProviderAuthority:String=app.packageName+".smartscanner.files"
  private val power=app.getSystemService(Context.POWER_SERVICE) as PowerManager
  private var thermal=if(android.os.Build.VERSION.SDK_INT>=29)power.currentThermalStatus else 0
- private val thermalListener=if(android.os.Build.VERSION.SDK_INT>=29)PowerManager.OnThermalStatusChangedListener { state->onMain { thermal=state;if(state>=PowerManager.THERMAL_STATUS_CRITICAL){suspend();status("thermalPaused")}else if(foreground&&!manuallyPaused&&!stopped)active=true } }else null
+ private val thermalListener=if(android.os.Build.VERSION.SDK_INT>=29)PowerManager.OnThermalStatusChangedListener { state->onMain { thermal=state;if(state>=PowerManager.THERMAL_STATUS_CRITICAL){suspend();status("thermalPaused")}else if(foreground&&!manuallyPaused&&!stopped&&engineError==null)active=true } }else null
  init {main.postDelayed(cleanup,1000);if(android.os.Build.VERSION.SDK_INT>=29)thermalListener?.let {power.addThermalStatusListener(it)}}
  private fun onMain(block:()->Unit){if(Looper.myLooper()==Looper.getMainLooper())block()else main.post(block)}
- fun configure(configuration:ScanConfiguration){val c=configuration.snapshot();c.validate();onMain{core.reset(c);config=c;isConfigured=true}}
- fun start(){onMain {check(!closed);if(stopped){core.invalidate(true,true);retryBudget.resetSession();stopped=false};manuallyPaused=false;active=foreground&&thermal<4;status("scanning")}}
+ /** Omitted backends retain the current selection when this update is applied on main. */
+ @JvmOverloads fun configure(configuration:ScanConfiguration,engine:ScannerEngine?=null,barcodeEngine:BarcodeEngine?=null){
+  val c=configuration.snapshot();c.validate()
+  onMain{
+   check(!closed)
+   val selectedEngine=engine?:recognitionEngine
+   val selectedBarcode=barcodeEngine?:this.barcodeEngine
+   val textNeeded=c.kinds.any{it==ScanKind.phone||it==ScanKind.privacy||it==ScanKind.virtual}
+   val codesNeeded=c.kinds.any{it==ScanKind.barcode||it==ScanKind.qrcode}
+   val error=(if(textNeeded)RecognitionBackends.availabilityError(selectedEngine)else null)?:if(codesNeeded)RecognitionBackends.barcodeAvailabilityError(selectedBarcode)else null
+   core.reset(c);config=c;isConfigured=true;recognitionEngine=selectedEngine;this.barcodeEngine=selectedBarcode;engineError=error;lastError=error;failures=0;retryBudget.resetSession()
+   // Queue teardown even if the new configuration never receives a frame.
+   worker.execute{
+    if(backendEngine!=selectedEngine){backend?.close();backend=null;backendEngine=null}
+    if(codeBackendEngine!=selectedBarcode){codeBackend?.close();codeBackend=null;codeBackendEngine=null}
+   }
+   active=error==null&&foreground&&!manuallyPaused&&!stopped&&thermal<4
+   status(when{error!=null->"failed: EngineUnavailableException";stopped->"stopped";thermal>=4->"thermalPaused";!active->"paused";else->"scanning"})
+  }
+ }
+ fun start(){onMain {check(!closed);if(engineError!=null){lastError=engineError;active=false;status("failed: EngineUnavailableException");return@onMain};if(stopped){core.invalidate(true,true);retryBudget.resetSession();stopped=false};manuallyPaused=false;active=foreground&&thermal<4;status("scanning")}}
  fun pause(){onMain{manuallyPaused=true;suspend()}}
  fun resume(){start()}
  fun stop(){onMain{stopped=true;suspend();status("stopped")}}
  fun rescanCurrentTarget(){onMain{core.invalidate(true)}}
- internal fun foreground(value:Boolean){onMain{foreground=value;if(!value)suspend()else if(!manuallyPaused&&!stopped&&thermal<4)active=true}}
+ internal fun foreground(value:Boolean){onMain{foreground=value;if(!value)suspend()else if(!manuallyPaused&&!stopped&&thermal<4&&engineError==null)active=true}}
  private fun suspend(){active=false;core.invalidate();status("paused")}
  private fun interval()=maxOf(config.recognitionIntervalMs,if(thermal>=3)500.0 else if(thermal>=2)300.0 else 0.0)
  private fun status(value:String){if(previousStatus!=value){previousStatus=value;statusListener?.onStatus(value)}}
- private data class Work(val roi:Bitmap,val full:Bitmap?,val observation:ScanObservation,val ticket:ScanTicket,val elapsed:Long,val uri:Uri?,val scene:SceneFingerprint,val snapshot:ScanConfiguration)
+ private data class Work(val roi:Bitmap,val full:Bitmap?,val observation:ScanObservation,val ticket:ScanTicket,val elapsed:Long,val uri:Uri?,val scene:SceneFingerprint,val snapshot:ScanConfiguration,val engine:ScannerEngine,val supportsLocalRefinement:Boolean)
  private fun nowMs()=SystemClock.elapsedRealtimeNanos()/1000000.0
  internal fun tryFrame(capturedMs:Double,convert:()->Pair<Bitmap,Bitmap?>,release:()->Unit) {
   latestCaptured=maxOf(latestCaptured,capturedMs)
   if(!admitted.compareAndSet(false,true)){release();return}
   onMain {
    if(!active||closed||core.completed||capturedMs-lastDispatch<interval()){admitted.set(false);release();return@onMain}
-   lastDispatch=capturedMs;val ticket=core.ticket(capturedMs);val snapshot=config.snapshot();val writeSnapshot=snapshot.includeROISnapshot&&core.pendingCount==0
+   lastDispatch=capturedMs;val ticket=core.ticket(capturedMs);val snapshot=config.snapshot();val selectedEngine=recognitionEngine;val selectedCodes=barcodeEngine;val writeSnapshot=snapshot.includeROISnapshot&&core.pendingCount==0
    worker.execute {
     var roi:Bitmap?=null;var full:Bitmap?=null;var handed=false
     try {
      val images=convert();roi=images.first;full=images.second
-     val start=nowMs();var observation=ScanObservation(emptyList())
+     val start=nowMs();var localRefinement=false;var observation=ScanObservation(emptyList())
      if(snapshot.kinds.any{it==ScanKind.phone||it==ScanKind.privacy||it==ScanKind.virtual}) {
-      val ocr=backend?:runBlocking{PaddleOCR.create(app,PaddleOCRConfig(detLimitSideLen=640,detLimitType="max",recScoreThresh=.5f,recBatchSize=1),EngineConfig(numThreads=2))}.also{backend=it}
-      val output=runBlocking{ocr.recognize(roi!!)}
-      observation=analyze(lines(output),roi!!,snapshot.supportsLineBreaks)
+      val recognizer=backend(selectedEngine);localRefinement=recognizer.supportsLocalRefinement
+      observation=analyze(recognizer.recognizeText(roi!!),roi!!,snapshot.supportsLineBreaks)
      }
-     if(ScanKind.barcode in snapshot.kinds||ScanKind.qrcode in snapshot.kinds)observation=observation.copy(candidates=observation.candidates+barcode.decode(if(snapshot.secretSheet)roi!!else full?:roi!!,snapshot.kinds))
+     if(ScanKind.barcode in snapshot.kinds||ScanKind.qrcode in snapshot.kinds)observation=observation.copy(candidates=observation.candidates+codes(selectedCodes).decodeCodes(if(snapshot.secretSheet)roi!!else full?:roi!!,snapshot.kinds))
      var uri:Uri?=null
      if(writeSnapshot){val dir=File(app.cacheDir,"smartscanner").apply{mkdirs()};val file=File(dir,"roi.jpg");file.outputStream().use{roi!!.compress(Bitmap.CompressFormat.JPEG,90,it)};uri=FileProvider.getUriForFile(app,fileProviderAuthority,file)}
      val small=Bitmap.createScaledBitmap(roi!!,16,8,true);val pixels=IntArray(128);small.getPixels(pixels,0,16,0,0,16,8)
      val scene=SceneFingerprint(DoubleArray(128){i->val p=pixels[i];(.299*((p shr 16)and 255)+.587*((p shr 8)and 255)+.114*(p and 255))/255})
      if(small!==roi)small.recycle()
-     val work=Work(roi!!,full,observation,ticket,(nowMs()-start).toLong(),uri,scene,snapshot)
+     val work=Work(roi!!,full,observation,ticket,(nowMs()-start).toLong(),uri,scene,snapshot,selectedEngine,localRefinement)
      handed=true;main.post{acceptRaw(work)}
-    }catch(error:Throwable){main.post{if(active&&core.accepts(ticket)){lastError=error;failures++;if(failures>=5){suspend();status("failed: ${error.javaClass.simpleName}")}else status("frameFailed")};admitted.set(false)}}
+    }catch(error:Throwable){main.post{if(active&&core.accepts(ticket)){lastError=error;if(error is EngineUnavailableException)engineError=error;failures++;if(error is EngineUnavailableException||failures>=5){suspend();status("failed: ${error.javaClass.simpleName}")}else status("frameFailed")};admitted.set(false)}}
     finally{if(!handed){roi?.recycle();if(full!==roi)full?.recycle()};release()}
    }
   }
  }
- private fun lines(output:OCRRunResult):List<ScanLine> = output.results.map{r->val xs=r.box.points.map{it.x.toDouble()};val ys=r.box.points.map{it.y.toDouble()};ScanLine(r.text,r.confidence.toDouble(),Box(xs.min(),ys.min(),xs.max()-xs.min(),ys.max()-ys.min()))}
  private fun analyze(lines:List<ScanLine>,image:Bitmap,lineBreaks:Boolean):ScanObservation {
   val scale=minOf(1.0,320.0/image.width);val w=maxOf(1,(image.width*scale).toInt());val h=maxOf(1,(image.height*scale).toInt())
   val small=Bitmap.createScaledBitmap(image,w,h,false);val rgba=IntArray(w*h);small.getPixels(rgba,0,w,0,0,w,h)
@@ -125,7 +152,7 @@ class ScanSession(context:Context):AutoCloseable {
   retryBudget.recordRegular(w.elapsed.toDouble());val now=nowMs();core.observeRisks(w.observation,w.ticket,now)
   val retry=core.retryRequest();val newer=latestCaptured>w.ticket.capturedMs&&latestCaptured-lastDispatch>=interval()
   val deadline=retryBudget.deadline(w.ticket.capturedMs,now,w.snapshot.maxFrameAgeMs,thermal<=1,newer)
-  if(retry!=null&&deadline!=null&&core.reserveRetry(retry)){
+  if(w.supportsLocalRefinement&&retry!=null&&deadline!=null&&core.reserveRetry(retry)){
    worker.execute{
     val start=now;val refined=try{refine(w,retry.box)}catch(_:Exception){w.observation};val end=nowMs()
     main.post{try{retryBudget.recordLocal(end-start);val valid=active&&!closed&&core.accepts(w.ticket)&&core.acceptsRetry(retry)&&end<=deadline;finish(if(valid)refined else w.observation,w.ticket,w.elapsed+(end-start).toLong(),w.uri,w.scene,w.roi)}finally{dispose(w)}}
@@ -137,8 +164,7 @@ class ScanSession(context:Context):AutoCloseable {
   if(right<=x||bottom<=y)return w.observation
   val crop=Bitmap.createBitmap(w.roi,x,y,right-x,bottom-y);val scaled=Bitmap.createScaledBitmap(crop,crop.width*2,crop.height*2,true)
   try {
-   val output=runBlocking{backend!!.recognize(scaled)}
-   val replacements=lines(output).map{val b=it.box;ScanLine(it.text,it.confidence,Box(b.x/2+x,b.y/2+y,b.width/2,b.height/2))}
+   val replacements=backend(w.engine).recognizeText(scaled).map{val b=it.box;ScanLine(it.text,it.confidence,Box(b.x/2+x,b.y/2+y,b.width/2,b.height/2))}
    if(replacements.isEmpty())return w.observation
    val rect=Box(x.toDouble(),y.toDouble(),(right-x).toDouble(),(bottom-y).toDouble())
    val retained=w.observation.sourceLines.filter{!it.box.intersects(rect)}
@@ -186,5 +212,5 @@ class ScanSession(context:Context):AutoCloseable {
    }catch(_:Exception){}finally{snapshot?.recycle();traceWriting.set(false)}
   }
  }
- override fun close(){onMain{if(closed)return@onMain;closed=true;main.removeCallbacks(cleanup);stop();resultListener=null;statusListener=null;diagnosticListener=null;photoCapture=null;if(android.os.Build.VERSION.SDK_INT>=29)thermalListener?.let{power.removeThermalStatusListener(it)};worker.execute{runBlocking{backend?.release()};backend=null};worker.shutdown();traceWorker.shutdown()}}
+ override fun close(){onMain{if(closed)return@onMain;closed=true;main.removeCallbacks(cleanup);stop();resultListener=null;statusListener=null;diagnosticListener=null;photoCapture=null;if(android.os.Build.VERSION.SDK_INT>=29)thermalListener?.let{power.removeThermalStatusListener(it)};worker.execute{backend?.close();backend=null;backendEngine=null;codeBackend?.close();codeBackend=null;codeBackendEngine=null};worker.shutdown();traceWorker.shutdown()}}
 }

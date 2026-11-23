@@ -25,7 +25,8 @@ class ScannerActivity:ComponentActivity() {
   super.onCreate(savedInstanceState);scanner=ScannerView(this);setContentView(scanner)
   try {
    val config=ScanContract.configuration(intent);config.mode=ScanMode.singleShot
-   if(!model.session.isConfigured)model.session.configure(config)
+   if(!model.session.isConfigured)model.session.configure(config,ScanContract.engine(intent),ScanContract.barcodeEngine(intent))
+   if(model.session.lastError is EngineUnavailableException){setResult(Activity.RESULT_CANCELED,Intent().putExtra("error","engineUnavailable"));finish();return}
    if(config.kinds.none {it in setOf(ScanKind.phone,ScanKind.privacy,ScanKind.virtual)})scanner.setScanRegion(RectF(0f,0f,1f,1f))
   }catch(_:IllegalArgumentException){setResult(Activity.RESULT_CANCELED,Intent().putExtra("error","invalidConfiguration"));finish();return}
   model.session.resultListener=ScanResultListener{r->setResult(Activity.RESULT_OK,ScanContract.resultIntent(r));finish()}
@@ -33,10 +34,11 @@ class ScannerActivity:ComponentActivity() {
  }
  override fun onDestroy(){scanner.unbind();model.session.resultListener=null;super.onDestroy()}
 }
-class ScanContract:ActivityResultContract<ScanConfiguration,ScanResult?>(){
+class ScanContract @JvmOverloads constructor(private val engine:ScannerEngine=ScannerEngine.ONNX,private val barcodeEngine:BarcodeEngine=BarcodeEngine.ZXING):ActivityResultContract<ScanConfiguration,ScanResult?>(){
  override fun createIntent(context:Context,input:ScanConfiguration):Intent {
   input.validate()
   return Intent(context,ScannerActivity::class.java).apply {
+   putExtra("recognitionEngine",engine.name);putExtra("barcodeEngine",barcodeEngine.name)
    putExtra("kinds",input.kinds.map {it.name}.toTypedArray());putExtra("confirmations",ScanKind.entries.map {input.hits(it)}.toIntArray())
    putExtra("high",input.highConfidenceThreshold);putExtra("minimum",input.minimumCandidateConfidence);putExtra("hits",input.minimumConfirmations)
    putExtra("interval",input.recognitionIntervalMs);putExtra("window",input.candidateWindowMs);putExtra("maxWindow",input.maxCandidateWindowMs);putExtra("maxAge",input.maxFrameAgeMs);putExtra("lost",input.targetLostResetMs)
@@ -49,6 +51,8 @@ class ScanContract:ActivityResultContract<ScanConfiguration,ScanResult?>(){
   return ScanResult(id,intent.getStringExtra("phone"),intent.getStringExtra("virtualNumber"),intent.getStringExtra("privacyNumber"),intent.getStringExtra("barcode"),intent.getStringExtra("qrcode"),intent.getDoubleExtra("confidence",0.0),intent.getIntExtra("count",0),intent.getStringExtra("method")?:"unknown",intent.getStringExtra("roiUri")?.let(Uri::parse),intent.getStringExtra("pictureUri")?.let(Uri::parse))
  }
  companion object {
+  internal fun barcodeEngine(intent:Intent)=intent.getStringExtra("barcodeEngine")?.let(BarcodeEngine::valueOf)?:BarcodeEngine.ZXING
+  internal fun engine(intent:Intent)=intent.getStringExtra("recognitionEngine")?.let(ScannerEngine::valueOf)?:ScannerEngine.ONNX
   internal fun configuration(intent:Intent)=ScanConfiguration().apply {
    intent.getStringArrayExtra("kinds")?.let {kinds=it.map(ScanKind::valueOf).toSet()}
    minimumConfirmations=intent.getIntExtra("hits",3)
