@@ -24,6 +24,7 @@ class RecognitionEngine(
 ) {
     data class RecognitionResult(
         val texts: List<Pair<String, Float>>,
+        val evidence:List<CTCDecoder.Evidence>,
         val preprocessMs: Long,
         val inferenceMs: Long,
         val postprocessMs: Long,
@@ -44,13 +45,14 @@ class RecognitionEngine(
 
         // Postprocess (CTC decode)
         val postStart = System.currentTimeMillis()
-        val decoded = CTCDecoder.decode(outputData, outputShape, characterList)
+        val decoded = CTCDecoder.decodeEvidence(outputData, outputShape, characterList)
         val postprocessMs = System.currentTimeMillis() - postStart
 
         val inputShape = preResult.shape.map { it.toInt() }
         val timeMs = preprocessMs + inferenceMs + postprocessMs
         return RecognitionResult(
-            texts = decoded,
+            texts = decoded.map{it.text to it.confidence},
+            evidence=decoded,
             preprocessMs = preprocessMs,
             inferenceMs = inferenceMs,
             postprocessMs = postprocessMs,

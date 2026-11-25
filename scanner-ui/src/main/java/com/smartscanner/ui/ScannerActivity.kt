@@ -42,6 +42,7 @@ class ScanContract @JvmOverloads constructor(private val engine:ScannerEngine=Sc
    putExtra("kinds",input.kinds.map {it.name}.toTypedArray());putExtra("confirmations",ScanKind.entries.map {input.hits(it)}.toIntArray())
    putExtra("high",input.highConfidenceThreshold);putExtra("minimum",input.minimumCandidateConfidence);putExtra("hits",input.minimumConfirmations)
    putExtra("interval",input.recognitionIntervalMs);putExtra("window",input.candidateWindowMs);putExtra("maxWindow",input.maxCandidateWindowMs);putExtra("maxAge",input.maxFrameAgeMs);putExtra("lost",input.targetLostResetMs)
+   input.phoneLineBreaks?.let{putExtra("phoneLineBreaks",it)};input.extensionLineBreaks?.let{putExtra("extensionLineBreaks",it)}
    putExtra("capacity",input.candidateCapacity);putExtra("events",input.eventCapacity);putExtra("lineBreaks",input.supportsLineBreaks);putExtra("secretSheet",input.secretSheet);putExtra("roiSnapshot",input.includeROISnapshot);putExtra("photo",input.needAutoPhoto)
   }
  }
@@ -59,6 +60,7 @@ class ScanContract @JvmOverloads constructor(private val engine:ScannerEngine=Sc
    intent.getIntArrayExtra("confirmations")?.let {require(it.size==ScanKind.entries.size);confirmations=ScanKind.entries.zip(it.toList()).toMap()}
    highConfidenceThreshold=intent.getDoubleExtra("high",.95);minimumCandidateConfidence=intent.getDoubleExtra("minimum",.5)
    recognitionIntervalMs=intent.getDoubleExtra("interval",200.0);candidateWindowMs=intent.getDoubleExtra("window",2000.0);maxCandidateWindowMs=intent.getDoubleExtra("maxWindow",6000.0);maxFrameAgeMs=intent.getDoubleExtra("maxAge",2000.0);targetLostResetMs=intent.getDoubleExtra("lost",800.0)
+   phoneLineBreaks=if(intent.hasExtra("phoneLineBreaks"))intent.getBooleanExtra("phoneLineBreaks",false)else null;extensionLineBreaks=if(intent.hasExtra("extensionLineBreaks"))intent.getBooleanExtra("extensionLineBreaks",false)else null
    candidateCapacity=intent.getIntExtra("capacity",32);eventCapacity=intent.getIntExtra("events",16);supportsLineBreaks=intent.getBooleanExtra("lineBreaks",false);secretSheet=intent.getBooleanExtra("secretSheet",false);includeROISnapshot=intent.getBooleanExtra("roiSnapshot",false);needAutoPhoto=intent.getBooleanExtra("photo",false)
    validate()
   }

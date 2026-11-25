@@ -71,6 +71,8 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
  var resultListener:ScanResultListener?=null
  var statusListener:ScanStatusListener?=null
  var diagnosticListener:ScanDiagnosticListener?=null
+ /** Main-thread numeric layout/confirmation metrics; does not include text or images. */
+ var performanceListener:((Map<String,Double>)->Unit)?=null
  /** Called on main; the supplied callback must run on main. Core validates the event again. */
  var photoCapture:((callback:(Uri?)->Unit)->Unit)?=null
  var fileProviderAuthority:String=app.packageName+".smartscanner.files"
@@ -123,9 +125,9 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
      val start=nowMs();var localRefinement=false;var observation=ScanObservation(emptyList())
      if(snapshot.kinds.any{it==ScanKind.phone||it==ScanKind.privacy||it==ScanKind.virtual}) {
       val recognizer=backend(selectedEngine);localRefinement=recognizer.supportsLocalRefinement
-      observation=analyze(recognizer.recognizeText(roi!!),roi!!,snapshot.supportsLineBreaks)
+      observation=analyze(recognizer.recognizeText(roi!!),roi!!,snapshot.supportsLineBreaks,snapshot.phoneLineBreaks,snapshot.extensionLineBreaks)
      }
-     if(ScanKind.barcode in snapshot.kinds||ScanKind.qrcode in snapshot.kinds)observation=observation.copy(candidates=observation.candidates+codes(selectedCodes).decodeCodes(if(snapshot.secretSheet)roi!!else full?:roi!!,snapshot.kinds))
+     if(ScanKind.barcode in snapshot.kinds||ScanKind.qrcode in snapshot.kinds)observation=observation.copy(candidates=observation.candidates+codes(selectedCodes).decodeCodes(if(snapshot.secretSheet)roi!!else full?:roi!!,snapshot.kinds)).also{it.layoutMetrics=observation.layoutMetrics}
      var uri:Uri?=null
      if(writeSnapshot){val dir=File(app.cacheDir,"smartscanner").apply{mkdirs()};val file=File(dir,"roi.jpg");file.outputStream().use{roi!!.compress(Bitmap.CompressFormat.JPEG,90,it)};uri=FileProvider.getUriForFile(app,fileProviderAuthority,file)}
      val small=Bitmap.createScaledBitmap(roi!!,16,8,true);val pixels=IntArray(128);small.getPixels(pixels,0,16,0,0,16,8)
@@ -138,13 +140,9 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
    }
   }
  }
- private fun analyze(lines:List<ScanLine>,image:Bitmap,lineBreaks:Boolean):ScanObservation {
-  val scale=minOf(1.0,320.0/image.width);val w=maxOf(1,(image.width*scale).toInt());val h=maxOf(1,(image.height*scale).toInt())
-  val small=Bitmap.createScaledBitmap(image,w,h,false);val rgba=IntArray(w*h);small.getPixels(rgba,0,w,0,0,w,h)
-  val gray=ByteArray(w*h){i->val p=rgba[i];(.299*((p shr 16)and 255)+.587*((p shr 8)and 255)+.114*(p and 255)).toInt().toByte()};if(small!==image)small.recycle()
-  val clipped=lines.filter{val b=it.box;BoundaryPixels.clipped(gray,w,h,Box(b.x*scale,b.y*scale,b.width*scale,b.height*scale))}.map{it.box}
-  val horizontal=clipped.filter{b->BoundaryPixels.clipped(gray,w,h,Box(b.x*scale,b.y*scale,b.width*scale,b.height*scale),includeVertical=false)}
-  return NumberParser.extract(lines,lineBreaks,Box(0.0,0.0,image.width.toDouble(),image.height.toDouble()),horizontal,clipped.filter{it !in horizontal})
+ private fun analyze(lines:List<ScanLine>,image:Bitmap,lineBreaks:Boolean,phoneLineBreaks:Boolean?,extensionLineBreaks:Boolean?):ScanObservation {
+  // OCR text and layout determine validity; border pixels are not truncation evidence.
+  return NumberParser.extract(lines,lineBreaks,Box(0.0,0.0,image.width.toDouble(),image.height.toDouble()),phoneLineBreaks=phoneLineBreaks,extensionLineBreaks=extensionLineBreaks)
  }
  private fun dispose(w:Work){w.roi.recycle();if(w.full!==w.roi)w.full?.recycle();admitted.set(false)}
  private fun acceptRaw(w:Work){
@@ -168,8 +166,8 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
    if(replacements.isEmpty())return w.observation
    val rect=Box(x.toDouble(),y.toDouble(),(right-x).toDouble(),(bottom-y).toDouble())
    val retained=w.observation.sourceLines.filter{!it.box.intersects(rect)}
-   val parsed=NumberParser.extract(retained+replacements,w.snapshot.supportsLineBreaks,w.observation.imageBounds,w.observation.clippedBoxes)
-   return w.observation.reconcilingLocal(parsed.copy(candidates=parsed.candidates+w.observation.candidates.filter{it.kind==ScanKind.barcode||it.kind==ScanKind.qrcode}))
+   val parsed=NumberParser.extract(retained+replacements,w.snapshot.supportsLineBreaks,w.observation.imageBounds,w.observation.clippedBoxes,phoneLineBreaks=w.snapshot.phoneLineBreaks,extensionLineBreaks=w.snapshot.extensionLineBreaks)
+   return w.observation.reconcilingLocal(parsed.copy(candidates=parsed.candidates+w.observation.candidates.filter{it.kind==ScanKind.barcode||it.kind==ScanKind.qrcode}).also{it.layoutMetrics=parsed.layoutMetrics})
   }finally{if(scaled!==crop)scaled.recycle();if(crop!==w.roi)crop.recycle()}
  }
  private fun finish(o:ScanObservation,t:ScanTicket,elapsed:Long,uri:Uri?,scene:SceneFingerprint,image:Bitmap) {
@@ -178,6 +176,7 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
   val event=core.consume(o,t,now,interval(),scene);status(core.processingLimited?:"scanning")
   trace(o,image,t,event,now)
   diagnosticListener?.onFrame(t.frame,now-t.capturedMs,elapsed,core.candidateCount,core.effectiveWindowMs)
+  performanceListener?.invoke(o.layoutMetrics+core.performanceMetrics)
   if(event==null||!active||!core.accepts(t))return
   fun deliver(picture:Uri?) {
    onMain {
@@ -212,5 +211,5 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
    }catch(_:Exception){}finally{snapshot?.recycle();traceWriting.set(false)}
   }
  }
- override fun close(){onMain{if(closed)return@onMain;closed=true;main.removeCallbacks(cleanup);stop();resultListener=null;statusListener=null;diagnosticListener=null;photoCapture=null;if(android.os.Build.VERSION.SDK_INT>=29)thermalListener?.let{power.removeThermalStatusListener(it)};worker.execute{backend?.close();backend=null;backendEngine=null;codeBackend?.close();codeBackend=null;codeBackendEngine=null};worker.shutdown();traceWorker.shutdown()}}
+ override fun close(){onMain{if(closed)return@onMain;closed=true;main.removeCallbacks(cleanup);stop();resultListener=null;statusListener=null;diagnosticListener=null;performanceListener=null;photoCapture=null;if(android.os.Build.VERSION.SDK_INT>=29)thermalListener?.let{power.removeThermalStatusListener(it)};worker.execute{backend?.close();backend=null;backendEngine=null;codeBackend?.close();codeBackend=null;codeBackendEngine=null};worker.shutdown();traceWorker.shutdown()}}
 }

@@ -145,6 +145,8 @@ class OCREngine(
                                     box = sortedBoxes[boxIdx],
                                     text = text,
                                     confidence = confidence,
+                                    characterConfidences=batchResult.evidence[j].characterConfidences,
+                                    characterPositions=batchResult.evidence[j].characterPositions,
                                 )
                             )
                         }

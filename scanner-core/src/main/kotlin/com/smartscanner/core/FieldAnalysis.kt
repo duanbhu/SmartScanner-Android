@@ -4,7 +4,7 @@ import java.util.UUID
 import kotlin.math.*
 
 enum class FieldRisk { incompleteExtension, ambiguous, privacy, clipped }
-data class ScanField(val anchor:Box,val box:Box,val candidates:List<ScanCandidate>,val risks:Set<FieldRisk> = emptySet(),val baseHint:String="",val interior:Boolean=false,val privacyOnly:Boolean=false)
+data class ScanField(val anchor:Box,val box:Box,val candidates:List<ScanCandidate>,val risks:Set<FieldRisk> = emptySet(),val baseHint:String="",val interior:Boolean=false,val privacyOnly:Boolean=false) { internal var partitionSource:Int?=null;internal var partitionIndex:Int?=null }
 data class FieldRetry(val id:UUID,val revision:Long,val box:Box)
 val Box.right get()=x+width
 val Box.bottom get()=y+height
@@ -40,13 +40,15 @@ internal class FieldTracker {
   return abs(r.anchor.cy-f.anchor.cy)<=h*.8&&abs(r.anchor.x-f.anchor.x)<=max(r.anchor.width,f.anchor.width)*.6
  }
  fun observe(o:ScanObservation,kinds:Set<ScanKind>,now:Double,protected:Set<UUID>,voting:Set<UUID>):Pair<ScanField,Record>? {
-  invalidated.clear();voteInvalidated.clear();val pairs=mutableListOf<Pair<ScanField,UUID>>();val used=mutableSetOf<UUID>();val disabledPrivacy=mutableListOf<ScanField>()
-  for(f in o.fields){
+  invalidated.clear();voteInvalidated.clear();var pairs=mutableListOf<Pair<ScanField,UUID>>();val used=mutableSetOf<UUID>();val disabledPrivacy=mutableListOf<ScanField>()
+  val previous=selected?.let{records[it]}
+  val visibleFields=if(o.fields.size<=32)o.fields else o.fields.withIndex().sortedWith(compareByDescending<IndexedValue<ScanField>>{previous?.let{r->matches(r,it.value)}?:false}.thenBy{hypot(it.value.box.cx-o.imageBounds.cx,it.value.box.cy-o.imageBounds.cy)}.thenBy{it.index}).map{it.value}
+  for(f in visibleFields){
    if(f.privacyOnly&&ScanKind.privacy !in kinds){disabledPrivacy.add(f);continue}
    val old=records.values.filter {it.id !in used&&matches(it,f)}.minByOrNull {abs(it.anchor.cy-f.anchor.cy)}
    val id=if(old!=null)old.id else {
-    if(records.size>=32){val oldest=records.values.filter {it.id !in protected&&it.id!=selected}.minByOrNull{it.seen}?:continue;records.remove(oldest.id)}
-    val adjacentRisk=records.values.any{it.risks.isNotEmpty()&&possibleOCRError(it.hint,f.baseHint)&&!it.anchor.empty&&!f.anchor.empty&&abs(it.anchor.cy-f.anchor.cy)<=max(it.anchor.height,f.anchor.height)*.8&&abs(it.anchor.x-f.anchor.x)<=max(it.anchor.width,f.anchor.width)*.6}
+    if(records.size>=32){val oldest=records.values.filter {it.id !in protected&&it.id !in used&&it.id!=selected}.minByOrNull{it.seen}?:continue;records.remove(oldest.id)}
+    val adjacentRisk=records.values.any{it.risks.isNotEmpty()&&min(it.hint.length,f.baseHint.length)<11&&possibleOCRError(it.hint,f.baseHint)&&!it.anchor.empty&&!f.anchor.empty&&abs(it.anchor.cy-f.anchor.cy)<=max(it.anchor.height,f.anchor.height)*.8&&abs(it.anchor.x-f.anchor.x)<=max(it.anchor.width,f.anchor.width)*.6}
     UUID.randomUUID().also{records[it]=Record(it,f.anchor,f.baseHint,recovering=adjacentRisk,seen=now,retryBox=f.box)}
    }
    used.add(id);val r=records.getValue(id);r.anchor=f.anchor;r.seen=now;r.retryBox=f.box;val compatible=r.hint.isEmpty()||f.baseHint.isEmpty()||r.hint.startsWith(f.baseHint)||f.baseHint.startsWith(r.hint)
@@ -61,6 +63,8 @@ internal class FieldTracker {
   }
   // Voting records need risk checks, but remain evictable when the bounded tracker fills up.
   for(f in disabledPrivacy)for(r in records.values.filter{it.id==selected||it.id in protected||it.id in voting}){
+   val visible=pairs.firstOrNull{it.second==r.id}?.first
+   if(f.partitionSource!=null&&visible?.partitionSource==f.partitionSource&&visible?.partitionIndex!=f.partitionIndex)continue
    // Match visible digits as well as position when the paper moves.
    if(f.baseHint.isNotEmpty()&&r.hint.isNotEmpty()&&!r.hint.startsWith(f.baseHint)&&!f.baseHint.startsWith(r.hint))continue
    val rawTail=o.sourceLines.firstOrNull{!it.box.empty&&abs(it.box.cy-f.anchor.cy)<=min(it.box.height,f.anchor.height)*.35}?.text?.trim()?.takeLast(4)
@@ -75,14 +79,18 @@ internal class FieldTracker {
    r.risks=r.risks+FieldRisk.privacy;r.recovering=false;r.cleanCount=0;r.cleanSignature="";r.cleanFrame=0;invalidated.add(r.id);voteInvalidated.add(r.id)
   }
   if(pairs.isEmpty())return null
+  val complete=pairs.filter{it.first.risks.isEmpty()&&it.first.candidates.any{c->c.kind in kinds}}
+  if(complete.isNotEmpty()){
+   val relevant=complete.filter{candidate->pairs.none{other->other.first.risks.isNotEmpty()&&other.second!=candidate.second&&other.first.baseHint.isNotEmpty()&&(candidate.first.baseHint.startsWith(other.first.baseHint)||other.first.baseHint.startsWith(candidate.first.baseHint))&&abs(candidate.first.anchor.cy-other.first.anchor.cy)<=min(candidate.first.anchor.height,other.first.anchor.height)*.35}}
+   if(relevant.isNotEmpty())pairs=relevant.toMutableList()
+  }
   var chosen:Pair<ScanField,UUID>?=null
   if(pairs.size==1)chosen=pairs[0]
   else if(!o.imageBounds.empty){
    fun distance(p:Pair<ScanField,UUID>)=hypot(p.first.anchor.cx-o.imageBounds.cx,p.first.box.cy-o.imageBounds.cy)
    val ranked=pairs.sortedBy{distance(it)};val h=max(ranked[0].first.anchor.height,ranked[1].first.anchor.height)
-   if(distance(ranked[1])-distance(ranked[0])>h*.35)chosen=ranked[0]
-   val current=pairs.firstOrNull{it.second==selected};val best=chosen
-   if(current!=null&&best!=null&&distance(current)-distance(best)<h)chosen=current
+   if(distance(ranked[1])-distance(ranked[0])>=h&&!ranked[0].first.box.intersects(ranked[1].first.box))chosen=ranked[0]
+   val current=pairs.firstOrNull{it.second==selected};if(current!=null&&current.first.risks.isEmpty())chosen=current
   }
   val c=chosen?:run{selected?.let{invalidated.add(it)};selected=null;return null}
   selected?.let{if(it!=c.second)invalidated.add(it)};selected=c.second
@@ -92,7 +100,7 @@ internal class FieldTracker {
   val r=records[id]?:return
   if(selected!=id||r.risks.isEmpty()||FieldRisk.privacy in r.risks||field.risks.isNotEmpty()||field.candidates.isEmpty())return
   val signature=field.candidates.map{it.key}.sorted().joinToString("|")
-  if(r.cleanSignature!=signature||r.cleanFrame+1!=frame||now-r.cleanTime>window)r.cleanCount=0
+  if(r.cleanSignature!=signature||r.cleanFrame>=frame||now-r.cleanTime>window)r.cleanCount=0
   r.cleanSignature=signature;r.cleanFrame=frame;r.cleanTime=now;r.cleanCount++;r.recovering=true
   if(r.cleanCount>=required){r.risks=emptySet();r.needsVirtual=false}
  }

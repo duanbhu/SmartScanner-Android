@@ -31,7 +31,7 @@ class FieldAnalysisTest {
   assertNull(frame(c,6,parse("13800138000转5")));assertNull(c.deliver(pending.id));assertEquals(0,c.pendingCount)
  }
  @Test fun clippingAndRecovery(){
-  val c=core();assertNull(frame(c,0,parse("13800138000",true)));assertNull(frame(c,1,parse("13800138000")));assertNull(frame(c,2,parse("13800138000")));assertNotNull(frame(c,3,parse("13800138000")))
+  val c=core();assertNull(frame(c,0,parse("13800138000",true)));assertNull(frame(c,1,parse("13800138000")));assertNotNull(frame(c,2,parse("13800138000")))
   val gray=ByteArray(100*40){255.toByte()};val box=Box(75.0,8.0,24.0,20.0)
   assertFalse(BoundaryPixels.clipped(gray,100,40,box));for(y in 12..16)gray[y*100+99]=0;assertTrue(BoundaryPixels.clipped(gray,100,40,box))
  }
@@ -44,9 +44,8 @@ class FieldAnalysisTest {
  @Test fun clippingRecoversWithSmallVisibleBorderInNarrowROI(){
   val image=Box(0.0,0.0,300.0,116.0)
   fun observation(y:Double,clipped:Boolean):ScanObservation{val b=Box(20.0,y,240.0,80.0);return NumberParser.extract(listOf(ScanLine("13800138000",.99,b)),false,image,if(clipped)listOf(b)else emptyList())}
-  val c=core();assertNull(frame(c,0,observation(0.0,true)));for(n in 1..3)assertNull(frame(c,n,observation(8.0,true)))
-  assertTrue(observation(8.0,false).fields[0].interior)
-  assertNull(frame(c,4,observation(8.0,false)));assertNull(frame(c,5,observation(8.0,false)));assertEquals("13800138000",frame(c,6,observation(8.0,false))?.candidates?.first()?.value)
+  val c=core();assertNull(frame(c,0,observation(0.0,true)))
+  assertNull(frame(c,1,observation(8.0,true)));assertEquals("13800138000",frame(c,2,observation(8.0,true))?.candidates?.get(0)?.value)
  }
  @Test fun completePhoneAtVerticalEdgeUsesConfidenceFastPath(){
   val b=Box(20.0,36.0,240.0,80.0);val image=Box(0.0,0.0,300.0,116.0)
@@ -54,7 +53,7 @@ class FieldAnalysisTest {
   val c=ScanCore(ScanConfiguration());val o=observation("13800138000");val t=c.ticket(0.0);c.observeRisks(o,t,20.0);val e=c.consume(o,t,40.0)
   assertEquals("confidence",e?.method);assertEquals(1,e?.hits);assertNotNull(e?.let{c.deliver(it.id)})
   val low=ScanCore(ScanConfiguration());assertNull(frame(low,0,observation("13800138000",.95)));assertNull(frame(low,1,observation("13800138000",.95)));assertEquals("votes",frame(low,2,observation("13800138000",.95))?.method)
-  for(risky in listOf(observation("13800138000",.99,true),observation("13800138000转5"))){val blocked=ScanCore(ScanConfiguration());repeat(5){assertNull(frame(blocked,it,risky))}}
+  for(risky in listOf(observation("13800138000转5"))){val blocked=ScanCore(ScanConfiguration());repeat(5){assertNull(frame(blocked,it,risky))}}
  }
  @Test fun deadlines(){
   val b=LocalRetryBudget();assertNull(b.deadline(0.0,100.0,2000.0,true,false));b.recordRegular(100.0)

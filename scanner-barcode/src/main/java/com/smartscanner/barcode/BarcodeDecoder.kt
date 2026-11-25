@@ -17,7 +17,7 @@ class BarcodeDecoder:BarcodeRecognitionBackend {
   return try {
    reader.setHints(mapOf(DecodeHintType.POSSIBLE_FORMATS to formats,DecodeHintType.TRY_HARDER to true))
    val result=reader.decodeWithState(BinaryBitmap(HybridBinarizer(RGBLuminanceSource(bitmap.width,bitmap.height,pixels))))
-   listOf(ScanCandidate(if(result.barcodeFormat==BarcodeFormat.QR_CODE)ScanKind.qrcode else ScanKind.barcode,result.text,1.0,false))
+   listOf(ScanCandidate(if(result.barcodeFormat==BarcodeFormat.QR_CODE)ScanKind.qrcode else ScanKind.barcode,result.text,1.0,false,barcodeFormat=result.barcodeFormat.name))
   }catch(_:NotFoundException){emptyList()}finally{reader.reset()}
  }
 }

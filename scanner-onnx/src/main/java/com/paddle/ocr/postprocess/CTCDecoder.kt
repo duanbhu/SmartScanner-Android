@@ -17,12 +17,14 @@ package com.paddle.ocr.postprocess
 object CTCDecoder {
     private const val BLANK_IDX = 0
 
-    fun decode(output: FloatArray, shape: LongArray, characterList: List<String>): List<Pair<String, Float>> {
+    data class Evidence(val text:String,val confidence:Float,val characterConfidences:List<Double>,val characterPositions:List<Double>)
+    fun decode(output:FloatArray,shape:LongArray,characterList:List<String>):List<Pair<String,Float>> = decodeEvidence(output,shape,characterList).map{it.text to it.confidence}
+    fun decodeEvidence(output: FloatArray, shape: LongArray, characterList: List<String>): List<Evidence> {
         val batchSize = shape[0].toInt()
         val timeSteps = shape[1].toInt()
         val numClasses = shape[2].toInt()
 
-        val results = mutableListOf<Pair<String, Float>>()
+        val results = mutableListOf<Evidence>()
         for (b in 0 until batchSize) {
             val baseOffset = b * timeSteps * numClasses
 
@@ -44,6 +46,7 @@ object CTCDecoder {
             }
 
             val keptProbs = mutableListOf<Float>()
+            val positions=mutableListOf<Double>()
             val sb = StringBuilder()
             var prevIdx = -1
             for (t in 0 until timeSteps) {
@@ -53,13 +56,14 @@ object CTCDecoder {
                     if (charIdx >= 0 && charIdx < characterList.size) {
                         sb.append(characterList[charIdx])
                         keptProbs.add(probs[t])
+                        positions.add(t.toDouble()/timeSteps)
                     }
                 }
                 prevIdx = idx
             }
 
             val confidence = if (keptProbs.isNotEmpty()) keptProbs.average().toFloat() else 0f
-            results.add(Pair(sb.toString(), confidence))
+            results.add(Evidence(sb.toString(),confidence,keptProbs.map{it.toDouble()},positions))
         }
         return results
     }

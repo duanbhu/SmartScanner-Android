@@ -45,7 +45,7 @@ internal class ONNXRecognitionBackend(private val context:Context):RecognitionBa
   val backend=ocr?:runBlocking{PaddleOCR.create(context,PaddleOCRConfig(detLimitSideLen=640,detLimitType="max",recScoreThresh=.5f,recBatchSize=1),EngineConfig(numThreads=2))}.also{ocr=it}
   return runBlocking{backend.recognize(image)}.results.map {r->
    val xs=r.box.points.map{it.x.toDouble()};val ys=r.box.points.map{it.y.toDouble()}
-   ScanLine(r.text,r.confidence.toDouble(),Box(xs.min(),ys.min(),xs.max()-xs.min(),ys.max()-ys.min()))
+   ScanLine(r.text,r.confidence.toDouble(),Box(xs.min(),ys.min(),xs.max()-xs.min(),ys.max()-ys.min()),r.characterConfidences,r.characterPositions)
   }
  }
  override fun close(){runBlocking{ocr?.release()};ocr=null}

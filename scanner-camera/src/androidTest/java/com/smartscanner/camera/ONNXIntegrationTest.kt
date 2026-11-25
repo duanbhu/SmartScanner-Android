@@ -32,12 +32,8 @@ class ONNXIntegrationTest {
   try{
    val output=ocr.recognize(bitmap)
    val lines=output.results.map{r->val xs=r.box.points.map{it.x.toDouble()};val ys=r.box.points.map{it.y.toDouble()};ScanLine(r.text,r.confidence.toDouble(),Box(xs.min(),ys.min(),xs.max()-xs.min(),ys.max()-ys.min()))}
-   val pixels=IntArray(bitmap.width*bitmap.height);bitmap.getPixels(pixels,0,bitmap.width,0,0,bitmap.width,bitmap.height)
-   val gray=ByteArray(pixels.size){i->val p=pixels[i];(.299*((p shr 16)and 255)+.587*((p shr 8)and 255)+.114*(p and 255)).toInt().toByte()}
-   val clipped=lines.filter{BoundaryPixels.clipped(gray,bitmap.width,bitmap.height,it.box)}.map{it.box}
-   val horizontal=clipped.filter{BoundaryPixels.clipped(gray,bitmap.width,bitmap.height,it,includeVertical=false)}
-   val o=NumberParser.extract(lines,true,Box(0.0,0.0,bitmap.width.toDouble(),bitmap.height.toDouble()),horizontal,clipped.filter{it !in horizontal})
-   File(root,"current-report.txt").writeText("lines=$lines\nclipped=$clipped\nfields=${o.fields}\n")
+   val o=NumberParser.extract(lines,true,Box(0.0,0.0,bitmap.width.toDouble(),bitmap.height.toDouble()))
+   File(root,"current-report.txt").writeText("lines=$lines\nfields=${o.fields}\n")
    val expected=File(root,"current-expected.txt")
    if(expected.exists()){
     assertEquals(listOf(expected.readText().trim()),o.candidates.filter{it.kind!=ScanKind.privacy}.map{it.value})

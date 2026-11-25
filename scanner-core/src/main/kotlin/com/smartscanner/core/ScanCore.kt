@@ -8,9 +8,9 @@ import kotlin.math.min
 enum class ScanKind { phone, privacy, virtual, barcode, qrcode }
 enum class ScanMode { continuous, singleShot }
 data class Box @JvmOverloads constructor(val x: Double=0.0,val y:Double=0.0,val width:Double=0.0,val height:Double=0.0)
-data class ScanLine @JvmOverloads constructor(val text:String,val confidence:Double,val box:Box=Box())
-data class ScanCandidate @JvmOverloads constructor(val kind:ScanKind,val value:String,val confidence:Double,val direct:Boolean,val box:Box=Box()) { val key:String get() = "${kind.name}:$value" }
-data class ScanObservation @JvmOverloads constructor(val candidates:List<ScanCandidate>,val extensionBases:Set<String> = emptySet(),val sceneChanged:Boolean=false,val fields:List<ScanField> = emptyList(),val sourceLines:List<ScanLine> = emptyList(),val imageBounds:Box=Box(),val clippedBoxes:List<Box> = emptyList())
+data class ScanLine @JvmOverloads constructor(val text:String,val confidence:Double,val box:Box=Box(),val characterConfidences:List<Double> = emptyList(),val characterPositions:List<Double> = emptyList()) { internal var partitionSource:Int?=null;internal var partitionIndex:Int?=null }
+data class ScanCandidate @JvmOverloads constructor(val kind:ScanKind,val value:String,val confidence:Double,val direct:Boolean,val box:Box=Box(),val barcodeFormat:String?=null) { val key:String get() = "${kind.name}:$value" }
+data class ScanObservation @JvmOverloads constructor(val candidates:List<ScanCandidate>,val extensionBases:Set<String> = emptySet(),val sceneChanged:Boolean=false,val fields:List<ScanField> = emptyList(),val sourceLines:List<ScanLine> = emptyList(),val imageBounds:Box=Box(),val clippedBoxes:List<Box> = emptyList()) { var layoutMetrics:Map<String,Double> = emptyMap() }
 data class ScanTicket(val session:UUID,val generation:Long,val frame:Long,val capturedMs:Double)
 data class ScanEvent(val id:UUID,val ticket:ScanTicket,val candidates:List<ScanCandidate>,val hits:Int,val method:String,val fieldID:UUID?=null,val fieldRevision:Long=0) {
     internal var sourceScene:SceneFingerprint?=null
@@ -31,6 +31,8 @@ class ScanConfiguration {
     var candidateCapacity = 32
     var eventCapacity = 16
     var supportsLineBreaks = false
+    var phoneLineBreaks:Boolean? = null
+    var extensionLineBreaks:Boolean? = null
     var secretSheet = false
     var includeROISnapshot = false
     var needAutoPhoto = false
@@ -46,6 +48,7 @@ class ScanConfiguration {
         require(!secretSheet || (ScanKind.barcode in kinds && ScanKind.virtual !in kinds))
     }
     fun snapshot() = ScanConfiguration().also {
+        it.phoneLineBreaks=phoneLineBreaks;it.extensionLineBreaks=extensionLineBreaks
         it.kinds=kinds.toSet();it.mode=mode;it.highConfidenceThreshold=highConfidenceThreshold;it.minimumCandidateConfidence=minimumCandidateConfidence
         it.minimumConfirmations=minimumConfirmations;it.confirmations=confirmations.toMap();it.recognitionIntervalMs=recognitionIntervalMs
         it.candidateWindowMs=candidateWindowMs;it.maxCandidateWindowMs=maxCandidateWindowMs;it.maxFrameAgeMs=maxFrameAgeMs
@@ -82,6 +85,11 @@ class ScanCore(config:ScanConfiguration) {
     private var referenceScene:SceneFingerprint?=null
     private val fieldTracker=FieldTracker()
     private var activeField:Pair<ScanField,FieldTracker.Record>?=null
+    private var confirmationMs=0.0
+    private var lastLayoutReason=0.0
+    private var lastInputKinds:Set<ScanKind> = emptySet()
+    /** Numeric diagnostics safe to persist: no candidate keys, raw text or identifiers. */
+    val performanceMetrics:Map<String,Double> get()=mapOf("confirmationMs" to confirmationMs,"voteMax" to (pool.values.maxOfOrNull{it.votes.size}?:0).toDouble(),"trackedFieldCount" to fieldTracker.count.toDouble(),"pendingCount" to pending.size.toDouble(),"decisionReasonCode" to when {decision=="multipleTargets"->8.0;decision=="waitingForConfirmations"->10.0;decision=="fieldIncomplete"||decision=="recovering"->if(lastInputKinds==setOf(ScanKind.privacy)&&ScanKind.privacy !in configuration.kinds)2.0 else if(lastLayoutReason>0)lastLayoutReason else 6.0;decision=="noCandidate"&&lastInputKinds.isNotEmpty()&&lastInputKinds.intersect(configuration.kinds).isEmpty()->if(lastInputKinds==setOf(ScanKind.privacy))2.0 else 9.0;decision=="noCandidate"->if(lastLayoutReason>0)lastLayoutReason else 1.0;else->0.0})
     val trackedFieldCount get()=fieldTracker.count
     val diagnosticState:Map<String,Any> get()=mapOf("status" to (processingLimited?:"scanning"),"decision" to decision,"deliveredKey" to (deliveredKey?:""),"observedKey" to (observedKey?:""),"activeField" to (activeField?.second?.id?.toString()?:""),"votes" to pool.mapValues{it.value.votes.size},"pending" to pending.size,"fields" to fieldTracker.diagnosticRecords)
     init { configuration.validate() }
@@ -125,6 +133,10 @@ class ScanCore(config:ScanConfiguration) {
         return consumeFrame(o,t,nowMs,actualIntervalMs,scene)
     }
     private fun consumeFrame(input:ScanObservation,t:ScanTicket,nowMs:Double,actualIntervalMs:Double,scene:SceneFingerprint?):ScanEvent? {
+        val started=System.nanoTime()
+        return try { lastInputKinds=input.candidates.map{it.kind}.toSet();lastLayoutReason=input.layoutMetrics["layoutReasonCode"]?:0.0;consumeFrameImpl(input,t,nowMs,actualIntervalMs,scene) } finally { confirmationMs=(System.nanoTime()-started)/1_000_000.0 }
+    }
+    private fun consumeFrameImpl(input:ScanObservation,t:ScanTicket,nowMs:Double,actualIntervalMs:Double,scene:SceneFingerprint?):ScanEvent? {
         if(!accepts(t)||t.frame<=lastFrame)return null
         lastFrame=t.frame
         decision="scanning"
@@ -137,7 +149,7 @@ class ScanCore(config:ScanConfiguration) {
         processingLimited=when {latency>configuration.maxFrameAgeMs->"frameTooOld";required>configuration.maxCandidateWindowMs->"windowInsufficient";else->null}
         cleanup(nowMs)
         if(latency>configuration.maxFrameAgeMs){decision="frameTooOld";return null}
-        val o=scene?.let{input.copy(sceneChanged=it.differsFrom(referenceScene))}?:input
+        val o=scene?.let{input.copy(sceneChanged=it.differsFrom(referenceScene)).also{copy->copy.layoutMetrics=input.layoutMetrics}}?:input
         if(referenceScene==null&&(o.fields.isNotEmpty()||o.candidates.isNotEmpty()))referenceScene=scene
         if(o.fields.isEmpty()&&o.candidates.isEmpty()&&o.sceneChanged){
             if(lostStart==null)lostStart=nowMs;lostFrames++

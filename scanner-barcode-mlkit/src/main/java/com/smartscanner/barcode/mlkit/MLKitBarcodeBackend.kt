@@ -29,8 +29,15 @@ class MLKitBarcodeBackend:BarcodeRecognitionBackend {
    val kind=if(code.format==Barcode.FORMAT_QR_CODE)ScanKind.qrcode else ScanKind.barcode
    if(kind !in selected)return@mapNotNull null
    val b=code.boundingBox
-   ScanCandidate(kind,value,1.0,false,if(b==null)Box()else Box(b.left.toDouble(),b.top.toDouble(),b.width().toDouble(),b.height().toDouble()))
+   ScanCandidate(kind,value,1.0,false,if(b==null)Box()else Box(b.left.toDouble(),b.top.toDouble(),b.width().toDouble(),b.height().toDouble()),barcodeFormat=formatName(code.format))
   }
+ }
+ private fun formatName(format:Int):String?=when(format){
+  Barcode.FORMAT_CODE_128->"CODE_128";Barcode.FORMAT_CODE_39->"CODE_39";Barcode.FORMAT_CODE_93->"CODE_93"
+  Barcode.FORMAT_CODABAR->"CODABAR";Barcode.FORMAT_ITF->"ITF";Barcode.FORMAT_EAN_13->"EAN_13"
+  Barcode.FORMAT_EAN_8->"EAN_8";Barcode.FORMAT_UPC_A->"UPC_A";Barcode.FORMAT_UPC_E->"UPC_E"
+  Barcode.FORMAT_QR_CODE->"QR_CODE";Barcode.FORMAT_PDF417->"PDF_417";Barcode.FORMAT_DATA_MATRIX->"DATA_MATRIX"
+  Barcode.FORMAT_AZTEC->"AZTEC";else->null
  }
  override fun close()=synchronized(lock){if(!closed){scanners.values.forEach{it.close()};scanners.clear();closed=true}}
 }
