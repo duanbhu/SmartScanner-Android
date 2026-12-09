@@ -36,10 +36,11 @@ class ScanConfiguration {
     var secretSheet = false
     var includeROISnapshot = false
     var needAutoPhoto = false
-    fun hits(kind:ScanKind) = confirmations[kind] ?: minimumConfirmations
+    /** Codes are decoder-validated and return on one frame by default; OCR still votes. */
+    fun hits(kind:ScanKind) = confirmations[kind] ?: if(kind==ScanKind.barcode||kind==ScanKind.qrcode)1 else minimumConfirmations
     fun validate() {
         require(kinds.isNotEmpty() && highConfidenceThreshold in 0.0..1.0 && minimumCandidateConfidence in 0.0..highConfidenceThreshold)
-        require(minimumConfirmations>=2 && confirmations.values.all { it>=2 })
+        require(minimumConfirmations>=2 && confirmations.all { (kind,hits)->hits>=if(kind==ScanKind.barcode||kind==ScanKind.qrcode)1 else 2 })
         require(listOf(recognitionIntervalMs,candidateWindowMs,maxCandidateWindowMs,maxFrameAgeMs,targetLostResetMs).all {it.isFinite()})
         require(recognitionIntervalMs>0 && candidateWindowMs>0 && maxCandidateWindowMs>=candidateWindowMs && maxFrameAgeMs>0 && targetLostResetMs>=0)
         require(candidateCapacity>0 && eventCapacity>0 && kinds.all { (hits(it)-1)*recognitionIntervalMs+200 <= maxCandidateWindowMs })
@@ -91,6 +92,8 @@ class ScanCore(config:ScanConfiguration) {
     /** Numeric diagnostics safe to persist: no candidate keys, raw text or identifiers. */
     val performanceMetrics:Map<String,Double> get()=mapOf("confirmationMs" to confirmationMs,"voteMax" to (pool.values.maxOfOrNull{it.votes.size}?:0).toDouble(),"trackedFieldCount" to fieldTracker.count.toDouble(),"pendingCount" to pending.size.toDouble(),"decisionReasonCode" to when {decision=="multipleTargets"->8.0;decision=="waitingForConfirmations"->10.0;decision=="fieldIncomplete"||decision=="recovering"->if(lastInputKinds==setOf(ScanKind.privacy)&&ScanKind.privacy !in configuration.kinds)2.0 else if(lastLayoutReason>0)lastLayoutReason else 6.0;decision=="noCandidate"&&lastInputKinds.isNotEmpty()&&lastInputKinds.intersect(configuration.kinds).isEmpty()->if(lastInputKinds==setOf(ScanKind.privacy))2.0 else 9.0;decision=="noCandidate"->if(lastLayoutReason>0)lastLayoutReason else 1.0;else->0.0})
     val trackedFieldCount get()=fieldTracker.count
+    /** 0 scanning, 1 waiting for votes, 2 pending callback, 3 suppressed duplicate, 4 delivered. */
+    val deliveryStateCode get()=when(decision){"waitingForConfirmations"->1.0;"pending"->2.0;"duplicateTarget"->3.0;"delivered"->4.0;else->0.0}
     val diagnosticState:Map<String,Any> get()=mapOf("status" to (processingLimited?:"scanning"),"decision" to decision,"deliveredKey" to (deliveredKey?:""),"observedKey" to (observedKey?:""),"activeField" to (activeField?.second?.id?.toString()?:""),"votes" to pool.mapValues{it.value.votes.size},"pending" to pending.size,"fields" to fieldTracker.diagnosticRecords)
     init { configuration.validate() }
     fun ticket(capturedMs:Double)=ScanTicket(session,generation,++nextFrame,capturedMs)

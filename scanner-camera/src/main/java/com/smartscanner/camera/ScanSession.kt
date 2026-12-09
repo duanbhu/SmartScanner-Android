@@ -56,6 +56,10 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
  }
  private var core=ScanCore(ScanConfiguration())
  private var config=core.configuration.snapshot()
+ internal val isCodeOnly:Boolean get()=config.kinds.all{it==ScanKind.barcode||it==ScanKind.qrcode}
+ /** Snapshot requests retain the Bitmap path; OCR/mixed/ML Kit never enter direct-Y. */
+ internal val usesDirectLuminance:Boolean get()=isCodeOnly&&barcodeEngine==BarcodeEngine.ZXING&&!config.includeROISnapshot
+ internal var cameraInputChanged:(()->Unit)?=null
  var isConfigured=false; private set
  private var active=engineError==null
  private var stopped=false
@@ -86,6 +90,7 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
   val c=configuration.snapshot();c.validate()
   onMain{
    check(!closed)
+   val previousInput=Pair(isCodeOnly,usesDirectLuminance)
    val selectedEngine=engine?:recognitionEngine
    val selectedBarcode=barcodeEngine?:this.barcodeEngine
    val textNeeded=c.kinds.any{it==ScanKind.phone||it==ScanKind.privacy||it==ScanKind.virtual}
@@ -98,6 +103,7 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
     if(codeBackendEngine!=selectedBarcode){codeBackend?.close();codeBackend=null;codeBackendEngine=null}
    }
    active=error==null&&foreground&&!manuallyPaused&&!stopped&&thermal<4
+   if(previousInput!=Pair(isCodeOnly,usesDirectLuminance))cameraInputChanged?.invoke()
    status(when{error!=null->"failed: EngineUnavailableException";stopped->"stopped";thermal>=4->"thermalPaused";!active->"paused";else->"scanning"})
   }
  }
@@ -112,6 +118,32 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
  private fun status(value:String){if(previousStatus!=value){previousStatus=value;statusListener?.onStatus(value)}}
  private data class Work(val roi:Bitmap,val full:Bitmap?,val observation:ScanObservation,val ticket:ScanTicket,val elapsed:Long,val uri:Uri?,val scene:SceneFingerprint,val snapshot:ScanConfiguration,val engine:ScannerEngine,val supportsLocalRefinement:Boolean)
  private fun nowMs()=SystemClock.elapsedRealtimeNanos()/1000000.0
+ internal data class LuminanceInput(val image:LuminanceFrame,val scene:SceneFingerprint)
+ /** Same admission/confirmation generation as Bitmap frames, with no full-size Bitmap. */
+ internal fun tryLuminanceFrame(capturedMs:Double,convert:()->LuminanceInput,release:()->Unit){
+  latestCaptured=maxOf(latestCaptured,capturedMs)
+  if(!admitted.compareAndSet(false,true)){release();return}
+  onMain{
+   if(!usesDirectLuminance||!active||closed||core.completed||capturedMs-lastDispatch<interval()){admitted.set(false);release();return@onMain}
+   lastDispatch=capturedMs;val ticket=core.ticket(capturedMs);val snapshot=config.snapshot();val selectedCodes=barcodeEngine
+   worker.execute{
+    var released=false
+    try{
+     val conversionStart=nowMs();val input=convert();val conversionMs=nowMs()-conversionStart
+     released=true;release() // Y pixels have been copied; return the camera buffer before decoding.
+     val decoder=codes(selectedCodes)
+     val luminance=decoder as? LuminanceBarcodeBackend?:throw IllegalStateException("ZXing direct-Y backend unavailable")
+     val start=nowMs();val candidates=luminance.decodeLuminance(input.image,snapshot.kinds);val elapsed=nowMs()-start
+     val observation=ScanObservation(candidates).also{it.layoutMetrics=mapOf(
+      "frameConversionMs" to conversionMs,"barcodeTotalMs" to elapsed,"barcodeCandidates" to candidates.size.toDouble(),
+      "barcodeWidth" to input.image.width.toDouble(),"barcodeHeight" to input.image.height.toDouble(),
+     )+((decoder as? BarcodeDecodeDiagnostics)?.lastDecodeMetrics?:emptyMap())}
+     main.post{try{finish(observation,ticket,elapsed.toLong(),null,input.scene,null)}finally{admitted.set(false)}}
+    }catch(error:Throwable){main.post{if(active&&core.accepts(ticket)){lastError=error;if(error is EngineUnavailableException)engineError=error;failures++;if(error is EngineUnavailableException||failures>=5){suspend();status("failed: ${error.javaClass.simpleName}")}else status("frameFailed")};admitted.set(false)}}
+    finally{if(!released)release()}
+   }
+  }
+ }
  internal fun tryFrame(capturedMs:Double,convert:()->Pair<Bitmap,Bitmap?>,release:()->Unit) {
   latestCaptured=maxOf(latestCaptured,capturedMs)
   if(!admitted.compareAndSet(false,true)){release();return}
@@ -121,13 +153,19 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
    worker.execute {
     var roi:Bitmap?=null;var full:Bitmap?=null;var handed=false
     try {
-     val images=convert();roi=images.first;full=images.second
+     val conversionStart=nowMs();val images=convert();roi=images.first;full=images.second;val conversionMs=nowMs()-conversionStart
      val start=nowMs();var localRefinement=false;var observation=ScanObservation(emptyList())
      if(snapshot.kinds.any{it==ScanKind.phone||it==ScanKind.privacy||it==ScanKind.virtual}) {
       val recognizer=backend(selectedEngine);localRefinement=recognizer.supportsLocalRefinement
       observation=analyze(recognizer.recognizeText(roi!!),roi!!,snapshot.supportsLineBreaks,snapshot.phoneLineBreaks,snapshot.extensionLineBreaks)
      }
-     if(ScanKind.barcode in snapshot.kinds||ScanKind.qrcode in snapshot.kinds)observation=observation.copy(candidates=observation.candidates+codes(selectedCodes).decodeCodes(if(snapshot.secretSheet)roi!!else full?:roi!!,snapshot.kinds)).also{it.layoutMetrics=observation.layoutMetrics}
+     if(ScanKind.barcode in snapshot.kinds||ScanKind.qrcode in snapshot.kinds){
+      val decoder=codes(selectedCodes);val codeImage=if(snapshot.secretSheet)roi!!else full?:roi!!
+      val codeStart=nowMs();val decoded=decoder.decodeCodes(codeImage,snapshot.kinds)
+      val metrics=observation.layoutMetrics+mapOf("barcodeWidth" to codeImage.width.toDouble(),"barcodeHeight" to codeImage.height.toDouble(),"barcodeTotalMs" to nowMs()-codeStart,"barcodeCandidates" to decoded.size.toDouble())+((decoder as? BarcodeDecodeDiagnostics)?.lastDecodeMetrics?:emptyMap())
+      observation=observation.copy(candidates=observation.candidates+decoded).also{it.layoutMetrics=metrics}
+     }
+     observation.layoutMetrics=observation.layoutMetrics+mapOf("frameConversionMs" to conversionMs)
      var uri:Uri?=null
      if(writeSnapshot){val dir=File(app.cacheDir,"smartscanner").apply{mkdirs()};val file=File(dir,"roi.jpg");file.outputStream().use{roi!!.compress(Bitmap.CompressFormat.JPEG,90,it)};uri=FileProvider.getUriForFile(app,fileProviderAuthority,file)}
      val small=Bitmap.createScaledBitmap(roi!!,16,8,true);val pixels=IntArray(128);small.getPixels(pixels,0,16,0,0,16,8)
@@ -170,13 +208,13 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
    return w.observation.reconcilingLocal(parsed.copy(candidates=parsed.candidates+w.observation.candidates.filter{it.kind==ScanKind.barcode||it.kind==ScanKind.qrcode}).also{it.layoutMetrics=parsed.layoutMetrics})
   }finally{if(scaled!==crop)scaled.recycle();if(crop!==w.roi)crop.recycle()}
  }
- private fun finish(o:ScanObservation,t:ScanTicket,elapsed:Long,uri:Uri?,scene:SceneFingerprint,image:Bitmap) {
+ private fun finish(o:ScanObservation,t:ScanTicket,elapsed:Long,uri:Uri?,scene:SceneFingerprint,image:Bitmap?) {
   if(!active||!core.accepts(t))return
   failures=0;lastError=null;val now=(SystemClock.elapsedRealtimeNanos()/1000000.0)
   val event=core.consume(o,t,now,interval(),scene);status(core.processingLimited?:"scanning")
-  trace(o,image,t,event,now)
+  if(image!=null)trace(o,image,t,event,now)
   diagnosticListener?.onFrame(t.frame,now-t.capturedMs,elapsed,core.candidateCount,core.effectiveWindowMs)
-  performanceListener?.invoke(o.layoutMetrics+core.performanceMetrics)
+  performanceListener?.invoke(o.layoutMetrics+core.performanceMetrics+mapOf("frameID" to t.frame.toDouble(),"frameLatencyMs" to now-t.capturedMs,"eventCreated" to if(event!=null)1.0 else 0.0,"callbackDelivered" to 0.0,"deliveryStateCode" to core.deliveryStateCode))
   if(event==null||!active||!core.accepts(t))return
   fun deliver(picture:Uri?) {
    onMain {
@@ -185,6 +223,7 @@ class ScanSession @JvmOverloads constructor(context:Context,engine:ScannerEngine
     if(core.deliver(event.id)==null)return@onMain
     fun value(kind:ScanKind)=event.candidates.firstOrNull {it.kind==kind}?.value
     listener.onResult(ScanResult(event.id.toString(),value(ScanKind.phone),value(ScanKind.virtual),value(ScanKind.privacy),value(ScanKind.barcode),value(ScanKind.qrcode),event.candidates.minOf {it.confidence},event.hits,event.method,uri,picture))
+    if(event.candidates.any{it.kind==ScanKind.barcode||it.kind==ScanKind.qrcode})performanceListener?.invoke(o.layoutMetrics+mapOf("frameID" to t.frame.toDouble(),"eventCreated" to 0.0,"callbackDelivered" to 1.0,"deliveryStateCode" to 4.0,"frameToCallbackMs" to nowMs()-t.capturedMs))
    }
   }
   if(config.needAutoPhoto&&photoCapture!=null){main.postDelayed({deliver(null)},2000);try{photoCapture?.invoke {deliver(it)}}catch(_:Exception){deliver(null)}}else main.post{deliver(null)}

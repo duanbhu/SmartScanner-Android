@@ -9,6 +9,6 @@ android {
 }
 dependencies {
  implementation(project(":scanner-sdk"))
- implementation(project(if (providers.gradleProperty("smartscannerMLKitBarcode").orNull == "true") ":scanner-barcode-mlkit" else ":scanner-barcode"))
+ implementation(project(":scanner-barcode"))
  if (providers.gradleProperty("smartscannerGoogle").orNull == "true") implementation(project(":scanner-google"))
 }

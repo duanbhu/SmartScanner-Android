@@ -15,7 +15,13 @@ android {
 }
 dependencies {
     api(project(":scanner-engine-api"))
-    implementation("com.google.zxing:core:3.5.3")
+    implementation("io.github.zxing-cpp:android:3.1.1") {
+        // The Java adapter uses the wrapper's stable JVM API with the SDK's existing runtimes.
+        exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib")
+        exclude(group = "androidx.camera", module = "camera-core")
+    }
+    implementation("androidx.camera:camera-core:1.4.2")
+    testImplementation("junit:junit:4.13.2")
 }
 afterEvaluate {
     publishing {

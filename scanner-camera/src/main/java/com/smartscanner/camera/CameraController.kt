@@ -5,6 +5,8 @@ import android.graphics.Bitmap
 import android.graphics.Matrix
 import android.graphics.RectF
 import android.util.Size
+import android.util.Log
+import android.view.MotionEvent
 import androidx.camera.core.*
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
@@ -14,6 +16,9 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import java.io.File
+import java.util.concurrent.TimeUnit
+import com.smartscanner.capture.ScannerResolutionPolicy
+import com.smartscanner.capture.scannerResolutionSelector
 
 /** One controller per attached view. The retained ScanSession owns no UI references. */
 @androidx.annotation.OptIn(androidx.camera.camera2.interop.ExperimentalCamera2Interop::class)
@@ -29,7 +34,18 @@ class CameraController(private val context:Context,private val preview:PreviewVi
  private var sensorRealtime=false
  private var timestampOffset:Double?=null
  private val executor=ContextCompat.getMainExecutor(context)
- init {preview.scaleType=PreviewView.ScaleType.FILL_CENTER;preview.implementationMode=PreviewView.ImplementationMode.COMPATIBLE;owner.lifecycle.addObserver(this)}
+ private val inputChanged:()->Unit={refreshViewport()}
+ init {
+  preview.scaleType=PreviewView.ScaleType.FILL_CENTER;preview.implementationMode=PreviewView.ImplementationMode.COMPATIBLE
+  preview.setOnTouchListener{view,event->
+   if(!session.isCodeOnly||closed)false else {
+    if(event.action==MotionEvent.ACTION_UP){view.performClick();focus(event.x,event.y)}
+    true
+   }
+  }
+  session.cameraInputChanged=inputChanged
+  owner.lifecycle.addObserver(this)
+ }
  override fun onStart(owner:LifecycleOwner){session.foreground(true);bind()}
  override fun onStop(owner:LifecycleOwner){session.foreground(false);unbind()}
  override fun onDestroy(owner:LifecycleOwner){close()}
@@ -45,10 +61,22 @@ class CameraController(private val context:Context,private val preview:PreviewVi
      if(closed||generation!=bindGeneration)return@doOnLayout
      val viewport=preview.viewPort?:return@doOnLayout
      val rotation=preview.display.rotation
-     val pr=Preview.Builder().setTargetResolution(Size(1280,720)).setTargetRotation(rotation).build().also{it.setSurfaceProvider(preview.surfaceProvider)}
-     val a=ImageAnalysis.Builder().setTargetResolution(Size(1280,720)).setTargetRotation(rotation).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888).build()
+     val codeOnly=session.isCodeOnly
+     val directY=session.usesDirectLuminance
+     val previewBuilder=Preview.Builder().setTargetRotation(rotation)
+     val analysisBuilder=ImageAnalysis.Builder().setTargetRotation(rotation)
+     if(codeOnly){
+      val info=CameraSelector.DEFAULT_BACK_CAMERA.filter(p.availableCameraInfos).first()
+      val policy=ScannerResolutionPolicy(preview.width,preview.height,info.getSensorRotationDegrees(rotation))
+      previewBuilder.setResolutionSelector(scannerResolutionSelector(policy,1920L*1080))
+      analysisBuilder.setResolutionSelector(scannerResolutionSelector(policy,1920L*1080))
+     }else{previewBuilder.setTargetResolution(Size(1280,720));analysisBuilder.setTargetResolution(Size(1280,720))}
+     val pr=previewBuilder.build().also{it.setSurfaceProvider(preview.surfaceProvider)}
+     val a=analysisBuilder.setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).setOutputImageFormat(if(directY)ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888 else ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888).build()
      val photo=ImageCapture.Builder().setTargetRotation(rotation).setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).build()
+     var dimensionsLogged=false
      a.setAnalyzer(executor){image->
+      if(!dimensionsLogged){dimensionsLogged=true;Log.i("SmartScannerCamera","codeOnly=$codeOnly directY=$directY input=${image.width}x${image.height} crop=${image.cropRect.width()}x${image.cropRect.height()} rotation=${image.imageInfo.rotationDegrees}")}
       val sensor=image.imageInfo.timestamp/1000000.0
       val now=android.os.SystemClock.elapsedRealtimeNanos()/1000000.0
       if(timestampOffset==null)timestampOffset=if(sensorRealtime)0.0 else now-sensor
@@ -56,7 +84,11 @@ class CameraController(private val context:Context,private val preview:PreviewVi
       // mapped capture time by acquisition; genuinely old frames keep their age.
       val captured=minOf(sensor+timestampOffset!!,now)
       val roi=RectF(normalizedROI)
-      session.tryFrame(captured,{convert(image,roi)},{image.close()})
+      if(directY)session.tryLuminanceFrame(captured,{
+       val r=image.cropRect;val plane=image.planes[0]
+       val gray=com.smartscanner.core.LuminanceFrame.fromPlane(plane.buffer,image.width,image.height,plane.rowStride,plane.pixelStride,r.left,r.top,r.width(),r.height(),image.imageInfo.rotationDegrees)
+       ScanSession.LuminanceInput(gray,gray.fingerprint(roi.left.toDouble(),roi.top.toDouble(),roi.right.toDouble(),roi.bottom.toDouble()))
+      },{image.close()})else session.tryFrame(captured,{convert(image,roi)},{image.close()})
      }
      val group=UseCaseGroup.Builder().setViewPort(viewport).addUseCase(pr).addUseCase(a).addUseCase(photo).build()
      camera=p.bindToLifecycle(owner,CameraSelector.DEFAULT_BACK_CAMERA,group)
@@ -74,9 +106,18 @@ class CameraController(private val context:Context,private val preview:PreviewVi
   },executor)
  }
  fun hasTorch()=camera?.cameraInfo?.hasFlashUnit()==true
+ private fun focus(x:Float,y:Float){
+  val current=camera?:return
+  try{
+   val point=preview.meteringPointFactory.createPoint(x,y)
+   val action=FocusMeteringAction.Builder(point,FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE).setAutoCancelDuration(3,TimeUnit.SECONDS).build()
+   val future=current.cameraControl.startFocusAndMetering(action)
+   future.addListener({try{Log.d("SmartScannerCamera","tapFocus success=${future.get().isFocusSuccessful}")}catch(_:Exception){Log.d("SmartScannerCamera","tapFocus unavailable")}},executor)
+  }catch(_:Exception){Log.d("SmartScannerCamera","tapFocus unsupported")}
+ }
  fun setTorch(enabled:Boolean){if(hasTorch())camera?.cameraControl?.enableTorch(enabled)}
  private fun unbind(){bindGeneration++;analysis?.clearAnalyzer();listOfNotNull(analysis,previewUseCase,imageCapture).forEach {provider?.unbind(it)};analysis=null;previewUseCase=null;imageCapture=null;camera=null;session.photoCapture=null}
- override fun close(){if(closed)return;closed=true;unbind();session.foreground(false);owner.lifecycle.removeObserver(this)}
+ override fun close(){if(closed)return;closed=true;if(session.cameraInputChanged===inputChanged)session.cameraInputChanged=null;preview.setOnTouchListener(null);unbind();session.foreground(false);owner.lifecycle.removeObserver(this)}
  fun refreshViewport(){if(closed)return;unbind();if(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))bind()}
  companion object {
   /** Explicit row/pixel stride and shared viewport crop, then sensor rotation, then screen ROI. */

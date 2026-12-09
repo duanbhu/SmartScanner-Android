@@ -11,6 +11,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.MultiFormatWriter
 import com.smartscanner.core.*
+import com.smartscanner.barcode.BarcodeDecoder
 import org.junit.Assert.*
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -24,6 +25,7 @@ class SelectableBackendsTest {
  private val app get()=ApplicationProvider.getApplicationContext<Context>()
  private fun config(vararg kinds:ScanKind)=ScanConfiguration().apply {
   this.kinds=kinds.toSet();minimumConfirmations=2;highConfidenceThreshold=1.0
+  confirmations=kinds.filter{it==ScanKind.barcode||it==ScanKind.qrcode}.associateWith{2}
   recognitionIntervalMs=1.0;maxFrameAgeMs=30000.0;maxCandidateWindowMs=120000.0
  }
  private fun image(text:String)=Bitmap.createBitmap(1024,180,Bitmap.Config.ARGB_8888).also{b->
@@ -124,6 +126,39 @@ class SelectableBackendsTest {
     assertEquals(2,results.size)
    }finally{instrumentation.runOnMainSync{session.close()}}
   }
+ }
+ @Test fun codesReturnOnOneFrameByDefaultAndStillSuppressDuplicates(){
+  lateinit var session:ScanSession;val results=mutableListOf<ScanResult>();val metrics=mutableListOf<Map<String,Double>>()
+  instrumentation.runOnMainSync{
+   session=ScanSession(app);session.configure(ScanConfiguration().apply{kinds=setOf(ScanKind.barcode,ScanKind.qrcode);recognitionIntervalMs=1.0;maxFrameAgeMs=30000.0},ScannerEngine.GOOGLE,BarcodeEngine.ZXING)
+   session.resultListener=ScanResultListener{results.add(it)};session.performanceListener={metrics.add(it)}
+  }
+  try{
+   frame(session,code("SINGLE-FRAME",BarcodeFormat.CODE_128));assertEquals("SINGLE-FRAME",results.single().barcode);assertEquals(1,results.single().confirmationCount)
+   frame(session,code("SINGLE-FRAME",BarcodeFormat.CODE_128));assertEquals(1,results.size);assertEquals(3.0,metrics.last().getValue("deliveryStateCode"),0.0)
+   frame(session,code("QR-NEXT",BarcodeFormat.QR_CODE,480,480));assertEquals("QR-NEXT",results.last().qrcode);assertEquals(2,results.size);assertEquals(1,results.last().confirmationCount)
+   assertTrue(metrics.all{it.getValue("barcodeAttempts")<=2.0});assertTrue(metrics.all{it.getValue("barcodeDecoded")==1.0})
+  }finally{instrumentation.runOnMainSync{session.close()}}
+ }
+ @Test fun zxingRotationInversionAndSteadyDecodePerformance(){
+  val decoder=BarcodeDecoder();val source=code("SS123456789",BarcodeFormat.CODE_128)
+  val rotated=Bitmap.createBitmap(source,0,0,source.width,source.height,Matrix().apply{postRotate(90f)},false)
+  val inverted=Bitmap.createBitmap(source.width,source.height,Bitmap.Config.ARGB_8888)
+  val pixels=IntArray(source.width*source.height);source.getPixels(pixels,0,source.width,0,0,source.width,source.height)
+  inverted.setPixels(IntArray(pixels.size){pixels[it] xor 0x00ffffff},0,source.width,0,0,source.width,source.height)
+  try{
+   for(image in listOf(rotated,inverted)){
+    var value:String?=null
+    repeat(12){if(value==null)value=decoder.decodeCodes(image,setOf(ScanKind.barcode)).firstOrNull()?.value}
+    assertEquals("SS123456789",value)
+   }
+   val elapsed=mutableListOf<Double>()
+   repeat(12){assertEquals("SS123456789",decoder.decodeCodes(source,setOf(ScanKind.barcode)).single().value);assertEquals(1.0,decoder.lastDecodeMetrics.getValue("barcodeAttempts"),0.0);elapsed.add(decoder.lastDecodeMetrics.getValue("barcodeDecodeMs"))}
+   val timing="ZXing ordinary decode medianMs=${elapsed.sorted()[elapsed.size/2]} maxMs=${elapsed.max()}\n"
+   android.util.Log.i("SmartScannerTest",timing)
+   instrumentation.sendStatus(0,android.os.Bundle().apply{putString("stream",timing)})
+   assertFalse(source.isRecycled);assertFalse(rotated.isRecycled)
+  }finally{decoder.close();source.recycle();rotated.recycle();inverted.recycle()}
  }
  @Test fun secretSheetUsesSelectedTextAndCodeBackends(){
   for(textEngine in ScannerEngine.entries)for(codeEngine in BarcodeEngine.entries){
