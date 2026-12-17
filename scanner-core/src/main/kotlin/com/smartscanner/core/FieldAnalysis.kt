@@ -4,7 +4,16 @@ import java.util.UUID
 import kotlin.math.*
 
 enum class FieldRisk { incompleteExtension, ambiguous, privacy, clipped }
-data class ScanField(val anchor:Box,val box:Box,val candidates:List<ScanCandidate>,val risks:Set<FieldRisk> = emptySet(),val baseHint:String="",val interior:Boolean=false,val privacyOnly:Boolean=false) { internal var partitionSource:Int?=null;internal var partitionIndex:Int?=null }
+data class ScanField(val anchor:Box,val box:Box,val candidates:List<ScanCandidate>,val risks:Set<FieldRisk> = emptySet(),val baseHint:String="",val interior:Boolean=false,val privacyOnly:Boolean=false) {
+ internal var partitionSource:Int?=null
+ internal var partitionIndex:Int?=null
+ // Matching weak evidence can preserve a live vote, but never contributes one.
+ internal var uncertainPrivacyKey: String? = null
+ internal var recoveredMask = false
+ // Observation-local row identity. The estimated split is only used for aiming.
+ internal var sharedStart:Int?=null
+ internal var sharedEnd:Pair<Int,Double>?=null
+}
 data class FieldRetry(val id:UUID,val revision:Long,val box:Box)
 val Box.right get()=x+width
 val Box.bottom get()=y+height
@@ -15,7 +24,11 @@ fun Box.intersects(b:Box)=!empty&&!b.empty&&x<b.right&&right>b.x&&y<b.bottom&&bo
 fun Box.union(b:Box)=if(empty)b else if(b.empty)this else Box(min(x,b.x),min(y,b.y),max(right,b.right)-min(x,b.x),max(bottom,b.bottom)-min(y,b.y))
 
 internal class FieldTracker {
- data class Record(val id:UUID,var anchor:Box,var hint:String,var revision:Long=0,var risks:Set<FieldRisk> = emptySet(),var needsVirtual:Boolean=false,var recovering:Boolean=false,var retried:Boolean=false,var seen:Double,var retryBox:Box,var signature:String="",var cleanSignature:String="",var cleanCount:Int=0,var cleanFrame:Long=0,var cleanTime:Double=Double.NEGATIVE_INFINITY)
+ data class Record(val id:UUID,var anchor:Box,var hint:String,var revision:Long=0,var risks:Set<FieldRisk> = emptySet(),var needsVirtual:Boolean=false,var recovering:Boolean=false,var retried:Boolean=false,var seen:Double,var retryBox:Box,var signature:String="",var cleanSignature:String="",var cleanCount:Int=0,var cleanFrame:Long=0,var cleanTime:Double=Double.NEGATIVE_INFINITY) {
+  // Confirmation may clear a mask read error, but must never authorize dialing it.
+  var restrictedToPrivacy = false
+  var recoveredTail: String? = null
+ }
  private val records=linkedMapOf<UUID,Record>()
  var selected:UUID?=null; private set
  val invalidated=mutableSetOf<UUID>()
@@ -34,6 +47,9 @@ internal class FieldTracker {
   return edits+(a.length-i)+(b.length-j)<=1
  }
  private fun matches(r:Record,f:ScanField):Boolean {
+  // A weak mask without a prefix must not lock the next label at this position.
+  val tail = r.recoveredTail
+  if (tail != null && f.baseHint.length == 11 && !f.baseHint.endsWith(tail)) return false
   if(!(r.hint.isEmpty()||f.baseHint.isEmpty()||r.hint.startsWith(f.baseHint)||f.baseHint.startsWith(r.hint))&&!(r.risks.isNotEmpty()&&min(r.hint.length,f.baseHint.length)<11&&possibleOCRError(r.hint,f.baseHint)))return false
   if(r.anchor.empty||f.anchor.empty)return r.hint==f.baseHint&&r.hint.isNotEmpty()
   val h=max(r.anchor.height,f.anchor.height)
@@ -54,8 +70,23 @@ internal class FieldTracker {
    used.add(id);val r=records.getValue(id);r.anchor=f.anchor;r.seen=now;r.retryBox=f.box;val compatible=r.hint.isEmpty()||f.baseHint.isEmpty()||r.hint.startsWith(f.baseHint)||f.baseHint.startsWith(r.hint)
    if(compatible&&f.baseHint.isNotEmpty())r.hint=f.baseHint
    val signature=f.candidates.map{it.key}.sorted().joinToString("|")
-   if(signature.isNotEmpty()){if(r.signature.isNotEmpty()&&signature!=r.signature){r.revision++;invalidated.add(id);r.recovering=true};r.signature=signature}
-   if(f.risks.isNotEmpty()){
+   if (signature.isNotEmpty()) {
+    if (r.signature.isNotEmpty() && signature != r.signature) {
+     if (r.signature.startsWith("privacy:")) voteInvalidated.add(id)
+     r.revision++; invalidated.add(id); r.recovering = true
+    }
+    r.signature = signature
+   }
+   if (f.recoveredMask) r.restrictedToPrivacy = true
+   if (f.privacyOnly && r.restrictedToPrivacy && f.candidates.isNotEmpty()) {
+    r.recoveredTail = f.candidates.first().value.takeLast(4)
+   }
+   if (f.risks == setOf(FieldRisk.privacy) && f.uncertainPrivacyKey == r.signature && selected == id) {
+    // Cancel undelivered results without extending the existing voting window.
+    invalidated.add(id)
+    r.restrictedToPrivacy = true
+    r.recoveredTail = r.signature.takeLast(4)
+   } else if(f.risks.isNotEmpty()){
     if(!r.risks.containsAll(f.risks)||r.recovering)r.revision++
     r.risks=r.risks+f.risks;r.recovering=false;r.needsVirtual=r.needsVirtual||FieldRisk.incompleteExtension in f.risks||FieldRisk.ambiguous in f.risks;r.cleanCount=0;r.cleanSignature="";r.cleanFrame=0;invalidated.add(id);voteInvalidated.add(id)
    }
@@ -90,21 +121,45 @@ internal class FieldTracker {
    fun distance(p:Pair<ScanField,UUID>)=hypot(p.first.anchor.cx-o.imageBounds.cx,p.first.box.cy-o.imageBounds.cy)
    val ranked=pairs.sortedBy{distance(it)};val h=max(ranked[0].first.anchor.height,ranked[1].first.anchor.height)
    if(distance(ranked[1])-distance(ranked[0])>=h&&!ranked[0].first.box.intersects(ranked[1].first.box))chosen=ranked[0]
+   val split=pairs[0].first.sharedEnd
+   if(pairs.size==2 && complete.size==2 && split!=null && pairs[1].first.sharedStart==split.first){
+    val row=pairs[1].first.anchor
+    if(abs(o.imageBounds.cy-row.cy)>row.height*.25) {
+     chosen=if(o.imageBounds.cy<row.cy) pairs[0] else pairs[1]
+    } else if(abs(o.imageBounds.cx-split.second)>row.height*.25) {
+     chosen=if(o.imageBounds.cx<split.second) pairs[0] else pairs[1]
+    }
+   }
    val current=pairs.firstOrNull{it.second==selected};if(current!=null&&current.first.risks.isEmpty())chosen=current
   }
   val c=chosen?:run{selected?.let{invalidated.add(it)};selected=null;return null}
-  selected?.let{if(it!=c.second)invalidated.add(it)};selected=c.second
+  selected?.takeIf { it != c.second }?.let {
+   invalidated.add(it)
+   if (records[it]?.signature?.startsWith("privacy:") == true) voteInvalidated.add(it)
+  }
+  selected = c.second
   return c.first to records.getValue(c.second)
  }
  fun confirmClean(id:UUID,field:ScanField,frame:Long,now:Double,required:Int,window:Double){
   val r=records[id]?:return
-  if(selected!=id||r.risks.isEmpty()||FieldRisk.privacy in r.risks||field.risks.isNotEmpty()||field.candidates.isEmpty())return
+  if(r.risks.isEmpty() || !canConfirm(id,field))return
   val signature=field.candidates.map{it.key}.sorted().joinToString("|")
   if(r.cleanSignature!=signature||r.cleanFrame>=frame||now-r.cleanTime>window)r.cleanCount=0
   r.cleanSignature=signature;r.cleanFrame=frame;r.cleanTime=now;r.cleanCount++;r.recovering=true
-  if(r.cleanCount>=required){r.risks=emptySet();r.needsVirtual=false}
+  if(r.cleanCount>=required){
+   if (FieldRisk.privacy in r.risks) r.restrictedToPrivacy = true
+   r.risks=emptySet()
+   r.needsVirtual=false
+  }
  }
- fun canConfirm(id:UUID,field:ScanField):Boolean {val r=records[id]?:return false;return selected==id&&field.risks.isEmpty()&&field.candidates.isNotEmpty()&&FieldRisk.privacy !in r.risks}
+ fun canConfirm(id:UUID,field:ScanField):Boolean {
+  val r=records[id] ?: return false
+  if(selected!=id || field.risks.isNotEmpty() || field.candidates.isEmpty()) return false
+  if(r.restrictedToPrivacy || FieldRisk.privacy in r.risks) {
+   return field.privacyOnly && field.candidates.singleOrNull()?.kind == ScanKind.privacy
+  }
+  return true
+ }
  fun didDeliver(id:UUID){records[id]?.let{it.recovering=false;it.cleanCount=0}}
  fun allows(id:UUID,revision:Long):Boolean {val r=records[id]?:return false;return selected==id&&r.revision==revision&&r.risks.isEmpty()}
  fun recovering(id:UUID?)=records[id]?.recovering==true

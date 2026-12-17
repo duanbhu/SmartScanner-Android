@@ -6,6 +6,59 @@ object NumberParser {
     private const val extensionSeparator="(?:\\s*$extensionWord\\s*|[ \\t]+|(?=[0-9]))"
     private val expressions=java.util.concurrent.ConcurrentHashMap<String,Regex>()
     private fun regex(s:String)=expressions.getOrPut(s){Regex(s,RegexOption.IGNORE_CASE)}
+    // Normalize before voting so OCR variations in the mask share one key.
+    private fun privacyValue(prefix: String, tail: String): String {
+        val visible = prefix.ifEmpty { "1" }
+        return visible.padEnd(7, '*') + tail
+    }
+    // Live fallback only. Never concatenate OCR rows or reinterpret a complete number.
+    internal fun recoveringPrivacy(input: ScanObservation): ScanObservation {
+        if (input.sourceLines.size !in 1..64 || input.candidates.any { !it.kind.isCode }) return input
+        val fields = input.fields.toMutableList()
+        val candidates = input.candidates.toMutableList()
+        for (line in input.sourceLines) {
+            val raw = line.text
+            val box = line.box
+            if (raw.length > 128 || raw.none { it.isDigit() } || '\n' in raw || '\r' in raw ||
+                input.clippedBoxes.any { box.x <= it.x && box.y <= it.y && box.right >= it.right && box.bottom >= it.bottom }) continue
+            val match = regex("""^([^\d\r\n]*?)(1(?:[3-9][0-9]?)?)?([*＊xX×•·^_斗米关大美长女本水#$+][^\d\s]{1,5}[*＊xX×•·^_斗米关大美长女本水#$+])([0-9]{4})(?:[\s（(，,；;][^\d\r\n]*)?$""").matchEntire(raw) ?: continue
+            val (before, prefix, body, tail) = match.destructured
+            if (regex("""(?:[a-z]|地址|单号|金额|合计|实付)[：:\s]*$""").containsMatchIn(before) ||
+                (prefix.isEmpty() && before.isNotEmpty() && before.last() !in " ：:\t")) continue
+            val strong = body.any { it in "*＊xX×•·^" }
+            val glyphs = body.filter { it in "斗米关大美长女本水" }
+            if (strong) {
+                if (!body.all { it in "*＊xX×•·^_斗米关大美长女本水#$+" }) continue
+            } else {
+                // A dense, repeated mask may contain one interior OCR substitution.
+                val minimum = if (prefix.isEmpty()) 5 else 4
+                if (glyphs.length < minimum || glyphs.length <= glyphs.toSet().size ||
+                    body.length - glyphs.length > 1 || !body.all { it.isLetter() }) continue
+            }
+            if (fields.any { it.anchor != box && it.box.x <= box.x && it.box.y <= box.y &&
+                    it.box.right >= box.right && it.box.bottom >= box.bottom }) continue
+            val indices = fields.indices.filter { fields[it].anchor == box }
+            if (indices.size > 1) continue
+            if (indices.isNotEmpty()) {
+                val old = fields[indices.first()]
+                if (old.candidates.isNotEmpty() || (old.risks.isNotEmpty() && old.risks != setOf(FieldRisk.privacy)) ||
+                    (old.baseHint.isNotEmpty() && old.baseHint != prefix && old.baseHint != prefix + tail)) continue
+                fields.removeAt(indices.first())
+            }
+            val scores = raw.indices.filter { raw[it].isDigit() }.mapNotNull { line.characterConfidences.getOrNull(it) }
+            val score = if (scores.size == prefix.length + 4) minOf(line.confidence, scores.average()) else line.confidence
+            val candidate = ScanCandidate(ScanKind.privacy, privacyValue(prefix, tail), score, false, box)
+            fields.add(ScanField(box, box, listOf(candidate), baseHint = prefix, privacyOnly = true).also {
+                it.recoveredMask = !strong
+            })
+            candidates.add(candidate)
+        }
+        if (candidates.size == input.candidates.size) return input
+        return input.copy(fields = fields, candidates = candidates).also {
+            it.layoutMetrics = input.layoutMetrics + mapOf("layoutCandidateCount" to candidates.count { c -> !c.kind.isCode }.toDouble(),
+                "targetCount" to fields.size.toDouble(), "layoutReasonCode" to 0.0)
+        }
+    }
     private fun lexicalExtract(lines:List<ScanLine>,lineBreaks:Boolean=false):ScanObservation {
         val candidates=mutableListOf<ScanCandidate>();val hints=mutableSetOf<String>()
         fun parse(line:ScanLine,merged:Boolean) {
@@ -21,7 +74,9 @@ object NumberParser {
             regex("($phone)$extensionSeparator([0-9]{3,4})(?![0-9])").findAll(text).filter {allowed(it)}.forEach {m->val base=m.groupValues[1].filter {it.isDigit()};append(ScanKind.virtual,base+"转"+m.groupValues[2],m);candidates.add(ScanCandidate(ScanKind.phone,base,line.confidence,false,line.box));hints.add(base)}
             regex("($phone)(?:\\s*$extensionWord|[ \\t]+[0-9]{1,4}(?![0-9]))").findAll(text).filter {allowed(it,false)}.forEach {hints.add(it.groupValues[1].filter {it.isDigit()})}
             regex(phone).findAll(text).filter {allowed(it)}.forEach {append(ScanKind.phone,it.value.filter {ch->ch.isDigit()},it)}
-            regex("(?:1[3-9][0-9][*＊xX×•·]{3,7}[0-9]{4}|1[*＊xX×•·]{6}[0-9]{4})").findAll(text).filter {allowed(it)}.forEach {m->val prefix=if(m.value[1].isDigit())m.value.take(3)+"****" else "1******";append(ScanKind.privacy,prefix+m.value.takeLast(4),m)}
+            regex("(?:1[3-9][0-9][*＊xX×•·]{3,7}[0-9]{4}|1[*＊xX×•·]{6}[0-9]{4})").findAll(text).filter {allowed(it)}.forEach { m ->
+                append(ScanKind.privacy, privacyValue(m.value.takeWhile { it.isDigit() }, m.value.takeLast(4)), m)
+            }
         }
         lines.forEach {parse(it,false)}
         if(lineBreaks)lines.sortedBy {it.box.y}.zipWithNext().forEach {(a,b)->
@@ -31,7 +86,7 @@ object NumberParser {
         return ScanObservation(candidates,hints)
     }
     private data class Row(val text:String,val box:Box,val confidence:Double,val split:Boolean=false,val partitionSource:Int?=null,val partitionIndex:Int?=null)
-    private data class Mask(val prefix:String,val body:String,val tail:String,val strong:Boolean)
+    private data class Mask(val prefix:String,val tail:String,val strong:Boolean)
     @JvmStatic @JvmOverloads fun extract(lines:List<ScanLine>,lineBreaks:Boolean=false,imageBounds:Box=Box(),clippedBoxes:List<Box> = emptyList(),verticalClippedBoxes:List<Box> = emptyList(),phoneLineBreaks:Boolean?=null,extensionLineBreaks:Boolean?=null):ScanObservation {
         val started=System.nanoTime();var connections=0;var paths=0;var budgetExceeded=lines.size>64;var associationMs=0.0;var strongConnections=0;var weakConnections=0;var invalidMain=false;var outsideNeighborhood=0;var fieldBoundaries=0
         val joinPhone=phoneLineBreaks?:lineBreaks;val joinExtension=extensionLineBreaks?:lineBreaks
@@ -53,7 +108,7 @@ object NumberParser {
             val body=m.groupValues[2];val strong=body.any{it in "*＊xX×•·^"}
             // Masked names are not phone privacy fields.
             if(!body.all{it in "*＊xX×•·^_斗米关大美长女本水#+\$okatOKAT"||(!it.isLetterOrDigit()&&!it.isWhitespace())})return null
-            return Mask(m.groupValues[1],body,m.groupValues[3],strong)
+            return Mask(m.groupValues[1],m.groupValues[3],strong)
         }
         fun extensionTail(s:String)=regex("""^\s*(?:(?:车?[转专]|分机|ext\.?)[：:\s]*[0-9]{0,4}|[^0-9\s]{0,1}\s*[0-9]{1,4}|[^\p{L}0-9\s]{1,4})\s*$""").matches(s)
         fun contextSuffix(s:String):Boolean {
@@ -105,8 +160,42 @@ object NumberParser {
 
         val extractMs=(System.nanoTime()-started)/1_000_000.0
         val fields=mutableListOf<ScanField>();val all=mutableListOf<ScanCandidate>();val hints=mutableSetOf<String>();var i=0
+        // Allow a weak separator only after exactly the missing main digits.
+        fun completesMain(value:String, missing:Int):Boolean {
+            if (!joinPhone || missing !in 1..10 || value.length > 24) return false
+            val match=regex("""([0-9]{1,10})\s*[_~〜,，.-]\s*[0-9]{3,4}""").matchEntire(value) ?: return false
+            val prefix=match.groupValues[1]
+            return prefix.length == missing && !(missing == 3 && startsNumber(prefix))
+        }
+        // A missing field boundary requires corroboration on the following row.
+        fun sharedRow(value:String, missing:Int, index:Int):Pair<String,String>? {
+            if (!joinPhone || missing !in 1..10 || value.length !in (missing+6)..40 ||
+                !value.take(missing).all { it in '0'..'9' }) return null
+            val rest=value.drop(missing)
+            val m=regex("""\s*(?:转|分机|ext\.?|[_~〜,，.-])?\s*([0-9]{3,4})(\s*[;；,，/|]?\s*)(1[3-9][0-9]{1,8})""").matchEntire(rest) ?: return null
+            val right=m.groupValues[3]
+            if (m.groupValues[2].isEmpty()) {
+                val below=rows.getOrNull(index+1) ?: return null
+                if (!adjacent(rows[index],below) || !completesMain(below.text,11-right.length)) return null
+            }
+            return value.take(missing+m.groups[1]!!.range.last+1) to right
+        }
+        var sharedStart:Int?=null
         while(i<rows.size){
-            val first=rows[i];val group=mutableListOf(first);val firstPayload=payload(first.text)
+            val beginsShared=sharedStart
+            sharedStart=null
+            var sharedEnd:Pair<Int,Double>?=null
+            var first=rows[i]
+            // When the upper number is outside the viewfinder require both
+            // a visible field boundary and a corroborating continuation.
+            if (joinPhone && i+1<rows.size && first.text.length<=40 && first.text.any { it in ";；,，/|" }) {
+                val m=regex("""[0-9]{1,10}\s*(?:转|分机|ext\.?|[_~〜,，.-])\s*[0-9]{3,4}\s*[;；,，/|]\s*(1[3-9][0-9]{1,8})""").matchEntire(first.text)
+                val right=m?.groupValues?.get(1)
+                if (right!=null && adjacent(first,rows[i+1]) && completesMain(rows[i+1].text,11-right.length)) {
+                    first=first.copy(text=right,split=true)
+                }
+            }
+            val group=mutableListOf(first);val firstPayload=payload(first.text)
             if(address(first.text)){i++;continue}
             val firstMask=mask(firstPayload)
             val legacy=lexicalExtract(listOf(ScanLine(firstPayload,first.confidence,first.box))).candidates
@@ -121,12 +210,22 @@ object NumberParser {
                 val next=rows[j];val p=payload(next.text)
                 if(lexicalExtract(listOf(ScanLine(p,next.confidence,Box()))).candidates.any{it.kind==ScanKind.phone||it.kind==ScanKind.virtual}){fieldBoundaries++;break}
                 if(!adjacent(group.last(),next)){outsideNeighborhood++;break}
-                if(labeled(next.text)||address(next.text)||mask(p)!=null){fieldBoundaries++;break}
+                if(labeled(next.text)||address(next.text)){fieldBoundaries++;break}
+                val consumed=digits(group.joinToString(""){payload(it.text)}).length
+                if(mask(p)!=null && !completesMain(p,11-consumed)){fieldBoundaries++;break}
                 if(j+1<rows.size){
                     val other=rows[j+1];val otherPayload=payload(other.text)
                     if(kotlin.math.abs(other.box.cy-next.box.cy)<=minOf(other.box.height,next.box.height)*.35&&adjacent(group.last(),other)&&digits(p).isNotEmpty()&&digits(otherPayload).isNotEmpty()&&!labeled(other.text)&&!address(other.text)&&mask(otherPayload)==null){associationLimited=true;break}
                 }
-                val consumed=digits(group.joinToString(""){payload(it.text)}).length
+                val split=sharedRow(p,11-consumed,j)
+                if (split!=null) {
+                    val (left,right)=split
+                    sharedEnd=j to (next.box.x+next.box.width*left.length/p.length)
+                    sharedStart=j
+                    group.add(Row(left,next.box,next.confidence,split=true))
+                    rows[j]=Row(right,next.box,next.confidence,split=true)
+                    break
+                }
                 if(digits(p).isEmpty()&&(consumed<11||!joinExtension||group.any{digits(payload(it.text)).isEmpty()}))break
                 if(p.count{!it.isDigit()&&!it.isWhitespace()}>6)break
                 if(consumed<11){if(!joinPhone)break}
@@ -153,7 +252,11 @@ object NumberParser {
             val interior=!imageBounds.empty&&box.x>imageBounds.x+margin&&box.right<imageBounds.right-margin&&box.y>imageBounds.y+margin&&box.bottom<imageBounds.bottom-margin
             fun emit(kind:ScanKind,value:String,direct:Boolean=false){
                 val source=if(group.size==1&&!first.split)lines.firstOrNull{it.box==first.box&&it.text==first.text} else null
-                val scores:List<Double> = if(source!=null&&source.characterConfidences.size==source.text.length)source.text.toList().zip(source.characterConfidences).filter{it.first in '0'..'9'}.map{it.second}.take(value.count{it in '0'..'9'}) else emptyList()
+                val scores = if(source!=null && source.characterConfidences.size==source.text.length) {
+                    val digits = source.text.toList().zip(source.characterConfidences).filter{it.first in '0'..'9'}.map{it.second}
+                    // The fallback leading 1 has no OCR confidence. Score only observed digits.
+                    if (kind == ScanKind.privacy) digits.takeLast(base.length + 4) else digits.take(value.count{it in '0'..'9'})
+                } else emptyList()
                 val candidateScore=if(scores.isNotEmpty())minOf(score,scores.average())else score
                 candidates.add(ScanCandidate(kind,value,candidateScore,direct&&!associationLimited&&(scores.minOrNull()?:1.0)>=.90,box))
             }
@@ -161,9 +264,8 @@ object NumberParser {
             if(masked!=null){
                 privacyOnly=true;base=masked.prefix
                 if(masked.strong&&masked.tail.length==4){
-                    val standard3=masked.prefix.length==3&&Regex("^1[3-9][0-9]$").matches(masked.prefix)&&masked.body.length in 3..7
-                    val standard1=masked.prefix=="1"&&masked.body.length==6&&masked.body.all{it in "*＊xX×•·"}
-                    emit(ScanKind.privacy,masked.prefix+(if(standard3)"****" else if(standard1)"******" else "*")+masked.tail)
+                    if (!regex("1(?:[3-9][0-9]?)?").matches(masked.prefix)) base = ""
+                    emit(ScanKind.privacy,privacyValue(base,masked.tail))
                 }else risks.add(FieldRisk.privacy)
             }else{
                 var numeric=combined
@@ -184,6 +286,9 @@ object NumberParser {
                             if(validGap&&virtualContext!=null&&contextSuffix(virtualContext.groupValues[2])&&!(gap.isBlank()&&virtualContext.groupValues[1].length==4&&(virtualContext.groupValues[1].startsWith("4")||virtualContext.groupValues[1].startsWith("5")))){emit(ScanKind.virtual,base+"转"+virtualContext.groupValues[1],false);hints.add(base)}
                             else if(contextSuffix(rest)&&!(validGap&&ext.length in 3..4&&after.all{it.isDigit()||it.isWhitespace()}))emit(ScanKind.phone,base,false)
                             else if(rest.isEmpty())emit(ScanKind.phone,base,regex("^1[3-9][0-9]").containsMatchIn(numeric)&&group.size==1&&!first.split&&normalize(first.text)==first.text&&(first.text.trim()==firstPayload||labeled(first.text)))
+                            else if (ext.isEmpty() && rest.all { it.isWhitespace() || it in "._-，,。:：/／|｜" }) {
+                                emit(ScanKind.phone, base, direct = false)
+                            }
                             else if(ext.isEmpty()||ext.length<3){risks.add(FieldRisk.incompleteExtension);hints.add(base)}
                             else if(ext.length in 3..4&&after.all{it.isDigit()||it.isWhitespace()}&&validGap){
                                 run{emit(ScanKind.virtual,base+"转"+ext,!(gap.isBlank()&&ext.length==4&&(ext.startsWith("4")||ext.startsWith("5")))&&legacy.any{it.kind==ScanKind.virtual&&it.value==base+"转"+ext&&it.direct}&&group.size==1&&!first.split&&normalize(first.text)==first.text&&(first.text.trim()==firstPayload||labeled(first.text)));hints.add(base)}
@@ -204,7 +309,18 @@ object NumberParser {
             }else if((isClipped&&!readableVirtual)||(verticalCuts.isNotEmpty()&&!readableVirtual)){risks.add(FieldRisk.clipped);effectiveClips.addAll(verticalCuts)}
             if(candidates.isEmpty()&&risks.isEmpty()&&base.length<=4&&!labeled(first.text))continue
             if(associationLimited&&candidates.isEmpty()&&base.isNotEmpty())risks.add(FieldRisk.ambiguous)
-            if(candidates.isNotEmpty()||base.isNotEmpty()||risks.isNotEmpty()){fields.add(ScanField(first.box,box,candidates.toList(),risks,base,interior,privacyOnly).also{if(group.size==1){it.partitionSource=first.partitionSource;it.partitionIndex=first.partitionIndex}});all.addAll(candidates)}
+            if(candidates.isNotEmpty()||base.isNotEmpty()||risks.isNotEmpty()){
+                fields.add(ScanField(first.box,box,candidates.toList(),risks,base,interior,privacyOnly).also{
+                    if (privacyOnly && group.size == 1 && risks == setOf(FieldRisk.privacy)) {
+                        val weak = regex("""(1(?:[3-9][0-9]?)?)?[斗米关大美长女本水]{2,7}([0-9]{4})""").matchEntire(compact)
+                        if (weak != null) it.uncertainPrivacyKey = "privacy:" + privacyValue(base, weak.groupValues[2])
+                    }
+                    it.sharedStart=beginsShared
+                    it.sharedEnd=sharedEnd
+                    if(group.size==1){it.partitionSource=first.partitionSource;it.partitionIndex=first.partitionIndex}
+                })
+                all.addAll(candidates)
+            }
         }
         return ScanObservation(all,hints,fields=fields,sourceLines=lines,imageBounds=imageBounds,clippedBoxes=effectiveClips).also {
             val totalMs=(System.nanoTime()-started)/1_000_000.0

@@ -4,7 +4,7 @@ plugins {
     `maven-publish`
 }
 group = "com.smartscanner"
-version = "2.0.0"
+version = "3.0.0"
 android {
     namespace = "com.paddle.ocr"
     compileSdk = 35
@@ -14,6 +14,7 @@ android {
     publishing { singleVariant("release") { withSourcesJar() } }
 }
 dependencies {
+    implementation(project(":scanner-engine-api"))
     implementation(libs.onnxruntime.android)
     implementation(libs.opencv.android)
     implementation(libs.kotlinx.coroutines.android)

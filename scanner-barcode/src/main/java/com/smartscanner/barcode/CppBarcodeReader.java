@@ -14,6 +14,7 @@ import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import zxingcpp.BarcodeReader;
 
 /** Calls the official wrapper via its JVM API, independent of its Kotlin compiler version. */
@@ -33,7 +34,7 @@ final class CppBarcodeReader {
         reader = new BarcodeReader(options);
     }
 
-    private void selectFormats(boolean barcode, boolean qrcode) {
+    private boolean selectFormats(boolean barcode, boolean qrcode, Set<String> allowed, boolean multiple) {
         EnumSet<BarcodeReader.Format> formats = EnumSet.noneOf(BarcodeReader.Format.class);
         if (barcode) {
             formats.addAll(EnumSet.of(
@@ -45,18 +46,23 @@ final class CppBarcodeReader {
                 BarcodeReader.Format.DATA_MATRIX, BarcodeReader.Format.AZTEC));
         }
         if (qrcode) formats.add(BarcodeReader.Format.QR_CODE);
+        if (!allowed.isEmpty()) {
+            formats.removeIf(format -> !allowed.contains(format == BarcodeReader.Format.CODE_39_STD ? "CODE_39" : format.name())
+                && !(format == BarcodeReader.Format.EAN_13 && allowed.contains("UPC_A"))
+                && !(format == BarcodeReader.Format.AZTEC && allowed.contains("AZTEC")));
+        }
         reader.getOptions().setFormats(formats);
+        reader.getOptions().setMaxNumberOfSymbols(multiple ? 8 : 1);
+        return !formats.isEmpty();
     }
 
-    List<DecodedCode> readBitmap(Bitmap bitmap, boolean barcode, boolean qrcode) {
-        if (!barcode && !qrcode) return new ArrayList<>();
-        selectFormats(barcode, qrcode);
+    List<DecodedCode> readBitmap(Bitmap bitmap, boolean barcode, boolean qrcode, Set<String> formats, boolean multiple) {
+        if (!selectFormats(barcode, qrcode, formats, multiple)) return new ArrayList<>();
         return convert(reader.read(bitmap, new Rect(), 0));
     }
 
-    List<DecodedCode> readGray(byte[] pixels, int width, int height, boolean barcode, boolean qrcode) {
-        if (!barcode && !qrcode) return new ArrayList<>();
-        selectFormats(barcode, qrcode);
+    List<DecodedCode> readGray(byte[] pixels, int width, int height, boolean barcode, boolean qrcode, Set<String> formats, boolean multiple) {
+        if (!selectFormats(barcode, qrcode, formats, multiple)) return new ArrayList<>();
         // JNI requires a direct buffer. The adapter owns it only for this synchronous call.
         ByteBuffer buffer = ByteBuffer.allocateDirect(pixels.length);
         buffer.put(pixels).rewind();

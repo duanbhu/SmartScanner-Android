@@ -35,50 +35,54 @@ class SelectableBackendsTest {
   val bits=MultiFormatWriter().encode(value,format,w,h)
   return Bitmap.createBitmap(w,h,Bitmap.Config.ARGB_8888).also{b->b.setPixels(IntArray(w*h){i->if(bits[i%w,i/w])Color.BLACK else Color.WHITE},0,w,0,0,w,h)}
  }
- private fun frame(session:ScanSession,bitmap:Bitmap){
+ private fun frame(session: ScanSession, bitmap: Bitmap) = frame(session, ScanSession.BitmapFrame(bitmap))
+
+ private fun frame(session: ScanSession, images: ScanSession.BitmapFrame) {
   val done=CountDownLatch(1)
   instrumentation.runOnMainSync{
    session.diagnosticListener=ScanDiagnosticListener{_,_,_,_,_->Handler(Looper.getMainLooper()).post{done.countDown()}}
    session.statusListener=ScanStatusListener{if(it.startsWith("failed")||it=="frameFailed")done.countDown()}
   }
-  session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{Pair(bitmap,null)},{})
+  session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{images},{})
   assertTrue("Frame did not finish",done.await(60,TimeUnit.SECONDS));instrumentation.waitForIdleSync()
   assertNull(session.lastError?.stackTraceToString(),session.lastError)
  }
  @Test fun missingGoogleDoesNotFallbackAfterResetOrResume(){
-  assumeTrue(RecognitionBackends.availabilityError(ScannerEngine.GOOGLE)!=null)
+  assumeTrue(RecognitionBackends.availabilityError(OcrEngine.MLKIT)!=null)
   lateinit var session:ScanSession
   instrumentation.runOnMainSync{
-   session=ScanSession(app);session.configure(config(ScanKind.phone),ScannerEngine.GOOGLE)
+   session=ScanSession(app);session.configureForTest(config(ScanKind.phone),OcrEngine.MLKIT)
    assertTrue(session.lastError is EngineUnavailableException)
-   session.stop();session.start();session.rescanCurrentTarget();session.configure(config(ScanKind.phone))
-   assertEquals(ScannerEngine.GOOGLE,session.recognitionEngine)
+   session.stop()
+   session.start()
+   session.rescanCurrentTarget()
+   assertEquals(OcrEngine.MLKIT,session.ocrEngine)
    assertTrue(session.lastError is EngineUnavailableException)
   }
   try{
    val released=CountDownLatch(1)
-   session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{fail("Missing Google must not run ONNX");Pair(image("13800138000"),null)},{released.countDown()})
+   session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{fail("Missing Google must not run ONNX");ScanSession.BitmapFrame(image("13800138000"))},{released.countDown()})
    assertTrue(released.await(5,TimeUnit.SECONDS))
-   instrumentation.runOnMainSync{session.configure(config(ScanKind.phone),ScannerEngine.ONNX);assertNull(session.lastError)}
+   instrumentation.runOnMainSync{session.configureForTest(config(ScanKind.phone),OcrEngine.PPOCR);assertNull(session.lastError)}
   }finally{instrumentation.runOnMainSync{session.close()}}
  }
  @Test fun missingMLKitBarcodeDoesNotFallbackToZXing(){
   assumeTrue(RecognitionBackends.barcodeAvailabilityError(BarcodeEngine.MLKIT)!=null)
   lateinit var session:ScanSession
   instrumentation.runOnMainSync{
-   session=ScanSession(app);session.configure(config(ScanKind.qrcode),ScannerEngine.ONNX,BarcodeEngine.MLKIT)
+   session=ScanSession(app);session.configureForTest(config(ScanKind.qrcode),OcrEngine.PPOCR,BarcodeEngine.MLKIT)
    assertTrue(session.lastError is EngineUnavailableException)
    session.resume();assertTrue(session.lastError is EngineUnavailableException)
-   session.configure(config(ScanKind.qrcode),ScannerEngine.ONNX,BarcodeEngine.ZXING);assertNull(session.lastError)
+   session.configureForTest(config(ScanKind.qrcode),OcrEngine.PPOCR,BarcodeEngine.ZXING_CPP);assertNull(session.lastError)
   }
   try{repeat(2){frame(session,code("scanner-qr",BarcodeFormat.QR_CODE,480,480))}}
   finally{instrumentation.runOnMainSync{session.close()}}
  }
  @Test fun googleContinuousVotingAndEngineSwitch(){
-  assumeTrue(RecognitionBackends.availabilityError(ScannerEngine.GOOGLE)==null)
+  assumeTrue(RecognitionBackends.availabilityError(OcrEngine.MLKIT)==null)
   lateinit var session:ScanSession;val results=mutableListOf<ScanResult>()
   instrumentation.runOnMainSync{
-   session=ScanSession(app);session.configure(config(ScanKind.phone,ScanKind.virtual),ScannerEngine.GOOGLE)
+   session=ScanSession(app);session.configureForTest(config(ScanKind.phone,ScanKind.virtual),OcrEngine.MLKIT)
    session.resultListener=ScanResultListener{assertEquals(Looper.getMainLooper(),Looper.myLooper());results.add(it)}
   }
   try{
@@ -90,20 +94,20 @@ class SelectableBackendsTest {
    repeat(2){frame(session,image("13900139000_1234"))};assertEquals("13900139000转1234",results.last().virtualNumber)
    // One old-engine vote must not contribute to the new engine's two-frame result.
    frame(session,image("13700137000"))
-   instrumentation.runOnMainSync{session.configure(config(ScanKind.phone),ScannerEngine.ONNX)}
+   instrumentation.runOnMainSync{session.configureForTest(config(ScanKind.phone),OcrEngine.PPOCR)}
    frame(session,image("13700137000"));assertEquals(2,results.size)
    frame(session,image("13700137000"));assertEquals("13700137000",results.last().phone)
   }finally{instrumentation.runOnMainSync{session.close()}}
  }
  @Test fun switchingBackendCancelsInFlightFrame(){
-  assumeTrue(RecognitionBackends.availabilityError(ScannerEngine.GOOGLE)==null)
+  assumeTrue(RecognitionBackends.availabilityError(OcrEngine.MLKIT)==null)
   lateinit var session:ScanSession;val results=mutableListOf<ScanResult>()
-  instrumentation.runOnMainSync{session=ScanSession(app);session.configure(config(ScanKind.phone),ScannerEngine.GOOGLE);session.resultListener=ScanResultListener{results.add(it)}}
+  instrumentation.runOnMainSync{session=ScanSession(app);session.configureForTest(config(ScanKind.phone),OcrEngine.MLKIT);session.resultListener=ScanResultListener{results.add(it)}}
   val entered=CountDownLatch(1);val proceed=CountDownLatch(1);val released=CountDownLatch(1)
   try{
-   session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{entered.countDown();check(proceed.await(10,TimeUnit.SECONDS));Pair(image("13800138000"),null)},{Handler(Looper.getMainLooper()).post{released.countDown()}})
+   session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{entered.countDown();check(proceed.await(10,TimeUnit.SECONDS));ScanSession.BitmapFrame(image("13800138000"))},{Handler(Looper.getMainLooper()).post{released.countDown()}})
    assertTrue(entered.await(10,TimeUnit.SECONDS))
-   instrumentation.runOnMainSync{session.configure(config(ScanKind.phone),ScannerEngine.ONNX)}
+   instrumentation.runOnMainSync{session.configureForTest(config(ScanKind.phone),OcrEngine.PPOCR)}
    proceed.countDown();assertTrue(released.await(60,TimeUnit.SECONDS));instrumentation.waitForIdleSync();assertTrue(results.isEmpty())
    frame(session,image("13800138000"));assertTrue(results.isEmpty())
    frame(session,image("13800138000"));assertEquals("13800138000",results.single().phone)
@@ -116,12 +120,12 @@ class SelectableBackendsTest {
    instrumentation.runOnMainSync{
     session=ScanSession(app)
     // Google OCR need not be installed for a code-only session.
-    session.configure(config(ScanKind.qrcode),ScannerEngine.GOOGLE,engine)
+    session.configureForTest(config(ScanKind.qrcode),OcrEngine.MLKIT,engine)
     session.resultListener=ScanResultListener{results.add(it)}
    }
    try{
     repeat(2){frame(session,code("scanner-qr",BarcodeFormat.QR_CODE,480,480))};assertEquals("scanner-qr",results.single().qrcode)
-    instrumentation.runOnMainSync{session.configure(config(ScanKind.barcode),ScannerEngine.GOOGLE,engine)}
+    instrumentation.runOnMainSync{session.configureForTest(config(ScanKind.barcode),OcrEngine.MLKIT,engine)}
     repeat(2){frame(session,code("SS123456789",BarcodeFormat.CODE_128))};assertEquals("SS123456789",results.last().barcode)
     assertEquals(2,results.size)
    }finally{instrumentation.runOnMainSync{session.close()}}
@@ -130,7 +134,7 @@ class SelectableBackendsTest {
  @Test fun codesReturnOnOneFrameByDefaultAndStillSuppressDuplicates(){
   lateinit var session:ScanSession;val results=mutableListOf<ScanResult>();val metrics=mutableListOf<Map<String,Double>>()
   instrumentation.runOnMainSync{
-   session=ScanSession(app);session.configure(ScanConfiguration().apply{kinds=setOf(ScanKind.barcode,ScanKind.qrcode);recognitionIntervalMs=1.0;maxFrameAgeMs=30000.0},ScannerEngine.GOOGLE,BarcodeEngine.ZXING)
+   session=ScanSession(app);session.configureForTest(ScanConfiguration().apply{kinds=setOf(ScanKind.barcode,ScanKind.qrcode);recognitionIntervalMs=1.0;maxFrameAgeMs=30000.0},OcrEngine.MLKIT,BarcodeEngine.ZXING_CPP)
    session.resultListener=ScanResultListener{results.add(it)};session.performanceListener={metrics.add(it)}
   }
   try{
@@ -160,27 +164,92 @@ class SelectableBackendsTest {
    assertFalse(source.isRecycled);assertFalse(rotated.isRecycled)
   }finally{decoder.close();source.recycle();rotated.recycle();inverted.recycle()}
  }
- @Test fun secretSheetUsesSelectedTextAndCodeBackends(){
-  for(textEngine in ScannerEngine.entries)for(codeEngine in BarcodeEngine.entries){
-   if(RecognitionBackends.availabilityError(textEngine)!=null||RecognitionBackends.barcodeAvailabilityError(codeEngine)!=null)continue
-   lateinit var session:ScanSession;val results=mutableListOf<ScanResult>()
-   instrumentation.runOnMainSync{
-    session=ScanSession(app);session.configure(config(ScanKind.privacy,ScanKind.barcode).apply{secretSheet=true},textEngine,codeEngine)
-    session.resultListener=ScanResultListener{results.add(it)}
+ @Test fun customOrderConfigRejectsTwoVisibleCodes() {
+  val config = ScanConfiguration().apply {
+   kinds = setOf(ScanKind.barcode)
+   barcodeEngine = BarcodeEngine.ZXING_CPP
+   requiresOrderNumber = true
+   detectMultipleCodes = false
+  }
+  val first = code("SS123456789", BarcodeFormat.CODE_128)
+  val second = code("SS987654321", BarcodeFormat.CODE_128)
+  val sheet = Bitmap.createBitmap(1024, 640, Bitmap.Config.ARGB_8888)
+  try {
+   val canvas = Canvas(sheet)
+   canvas.drawColor(Color.WHITE)
+   canvas.drawBitmap(first, 62f, 50f, null)
+   assertEquals("SS123456789", recognizeImage(app, sheet, config)?.orderNumber)
+   canvas.drawBitmap(second, 62f, 380f, null)
+   assertNull(recognizeImage(app, sheet, config))
+   config.orderNumberPattern = "SS987654321"
+   assertEquals("SS987654321", recognizeImage(app, sheet, config)?.orderNumber)
+  } finally {
+   first.recycle()
+   second.recycle()
+   sheet.recycle()
+  }
+ }
+
+ @Test fun staticPrivacyUsesOneObservation() {
+  val bitmap = image("138****8000")
+  try {
+   for (engine in OcrEngine.entries) {
+    if (RecognitionBackends.availabilityError(engine) != null) continue
+    val result = recognizeImage(app, bitmap, ScanScenario.CONTACT.configuration(ocr = engine))
+    assertEquals(engine.name, "138****8000", result?.privacyNumber)
+    assertEquals(1, result?.confirmationCount)
+    assertEquals("singleImage", result?.confirmationMethod)
    }
-   fun sheet()=Bitmap.createBitmap(1024,450,Bitmap.Config.ARGB_8888).also{b->Canvas(b).apply{
-    drawColor(Color.WHITE);drawText("手机号码:138****8000",40f,110f,Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.BLACK;textSize=68f})
-    val barcode=code("SS123456789",BarcodeFormat.CODE_128);drawBitmap(barcode,62f,200f,null);barcode.recycle()
-   }}
-   try{
-    repeat(2){frame(session,sheet())}
-    if(results.size!=1){
-     val probe=sheet();val recognizer=RecognitionBackends.create(app,textEngine)
-     try{val lines=recognizer.recognizeText(probe);fail("$textEngine / $codeEngine lines=$lines observation=${NumberParser.extract(lines,false,Box(0.0,0.0,probe.width.toDouble(),probe.height.toDouble()))}")}
-     finally{recognizer.close();probe.recycle()}
+  } finally {
+   bitmap.recycle()
+  }
+ }
+
+ @Test fun orderAndContactUsesFullPreviewForCodeAndNumberCropForOCR() {
+  for (textEngine in OcrEngine.entries) for (codeEngine in BarcodeEngine.entries) {
+   if (RecognitionBackends.availabilityError(textEngine) != null ||
+       RecognitionBackends.barcodeAvailabilityError(codeEngine) != null) continue
+   lateinit var session: ScanSession
+   val results = mutableListOf<ScanResult>()
+   instrumentation.runOnMainSync {
+    session = ScanSession(app)
+    session.configureForTest(config(ScanKind.privacy, ScanKind.barcode).apply {
+     requiresOrderNumber = true
+     orderNumberPattern = "SS[0-9]{9}"
+    }, textEngine, codeEngine)
+    session.resultListener = ScanResultListener { results.add(it) }
+   }
+   fun sheet(withBarcode: Boolean, withNumber: Boolean): ScanSession.BitmapFrame {
+    val preview = Bitmap.createBitmap(1024, 580, Bitmap.Config.ARGB_8888)
+    val textTop = 150
+    val textHeight = 160
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.BLACK; textSize = 68f }
+    Canvas(preview).apply {
+     drawColor(Color.WHITE)
+     drawText("139****9000", 40f, 90f, paint)
+     if (withNumber) drawText("138****8000", 40f, 260f, paint)
+     if (withBarcode) {
+      val barcode = code("SS123456789", BarcodeFormat.CODE_128)
+      drawBitmap(barcode, 62f, 360f, null)
+      barcode.recycle()
+     }
     }
-    assertTrue(results.single().privacyNumber?:"",Regex("138\\*{1,4}8000").matches(results.single().privacyNumber?:""));assertEquals("SS123456789",results.single().barcode)
-   }finally{instrumentation.runOnMainSync{session.close()}}
+    val crop = Bitmap.createBitmap(preview, 0, textTop, preview.width, textHeight)
+    return ScanSession.BitmapFrame(crop, preview, textTop = textTop)
+   }
+   try {
+    frame(session, sheet(withBarcode = true, withNumber = false))
+    frame(session, sheet(withBarcode = false, withNumber = true))
+    assertTrue(results.isEmpty())
+    frame(session, sheet(withBarcode = true, withNumber = true))
+    assertTrue(results.isEmpty())
+    frame(session, sheet(withBarcode = true, withNumber = true))
+    val result = results.single()
+    assertTrue(result.privacyNumber.orEmpty(), Regex("138[*]{1,4}8000").matches(result.privacyNumber.orEmpty()))
+    assertEquals("SS123456789", result.orderNumber)
+   } finally {
+    instrumentation.runOnMainSync { session.close() }
+   }
   }
  }
 }

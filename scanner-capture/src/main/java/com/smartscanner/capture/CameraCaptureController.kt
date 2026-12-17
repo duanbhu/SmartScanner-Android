@@ -69,12 +69,16 @@ class CameraCaptureController(
     private var lastDiagnostic = Long.MIN_VALUE
     private var torch = false
     private var ready = false
+    @Volatile private var startup: CaptureStartupTrace? = null
     private var pending: (() -> Unit)? = null
     private val layout =
         View.OnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
             layoutChanged(r - l, b - t)
         }
-    private val stream = Observer<PreviewView.StreamState> { updateReady() }
+    private val stream = Observer<PreviewView.StreamState> {
+        if (it == PreviewView.StreamState.STREAMING) startup?.mark("preview_streaming")
+        updateReady()
+    }
     private val observer =
         LifecycleEventObserver { _, event ->
             when (event) {
@@ -135,8 +139,14 @@ class CameraCaptureController(
         checkMain()
         check(!closed)
         require(owner.lifecycle.currentState != Lifecycle.State.DESTROYED)
+        // Repeated host updates must not tear down an already bound (or pending) session.
+        // A changed aspect still takes the layout rebind path so photo/analysis crops stay aligned.
+        if (this.owner === owner && this.view === view &&
+            (camera == null || viewport.matches(view.width, view.height))
+        ) return
         stop()
         check(!closed)
+        startup = CaptureStartupTrace().also { it.mark("bind_requested") }
         this.owner = owner
         this.view = view
         viewWidth = view.width
@@ -150,6 +160,7 @@ class CameraCaptureController(
             if (!bound(token)) return@addListener
             try {
                 provider = future.get()
+                startup?.mark("provider_ready")
                 awaitingLayout = token
                 view.doOnLayout { bindWhenReady(token) }
             } catch (error: Exception) {
@@ -165,6 +176,7 @@ class CameraCaptureController(
         // A completed layout can still be zero-sized. Keep the persistent listener until valid.
         if (!currentView.isLaidOut || currentView.isLayoutRequested || currentView.width <= 0 || currentView.height <= 0) return
         awaitingLayout = null
+        startup?.mark("layout_ready")
         try {
             bindLaidOut(currentOwner, currentView, token)
         } catch (error: Exception) {
@@ -178,6 +190,7 @@ class CameraCaptureController(
         token: Long,
     ) {
         val rotation = view.display?.rotation ?: Surface.ROTATION_0
+        startup?.mark("session_configuring")
         val selector = CameraSelector.Builder().requireLensFacing(options.lensFacing).build()
         val cameraProvider = checkNotNull(provider)
         val info = selector.filter(cameraProvider.availableCameraInfos).first()
@@ -222,6 +235,7 @@ class CameraCaptureController(
                 scannerUseCaseGroup(view, *listOfNotNull(pr, analyzer, capture).toTypedArray()),
             )
         viewport.bound(view.width, view.height)
+        startup?.mark("session_bound")
         geometryReady = true
         camera?.cameraInfo?.zoomState?.value?.let { zoom ->
             camera?.cameraControl?.setZoomRatio(1f.coerceIn(zoom.minZoomRatio, zoom.maxZoomRatio))
@@ -246,16 +260,19 @@ class CameraCaptureController(
     ) {
         var bitmap: Bitmap? = null
         val ticket = epoch.ticket()
+        val startup = this.startup
         try {
             if (!bound(bind) || !geometryReady || !epoch.canAnalyze(ticket) || !shouldAnalyze()) return
             val now = SystemClock.elapsedRealtime()
             if (lastFrame != Long.MIN_VALUE && now - lastFrame < options.analysisIntervalMillis) return
             lastFrame = now
+            startup?.mark("first_analysis_frame")
             val started = SystemClock.elapsedRealtimeNanos()
             bitmap = uprightScannerFrame(image)
             val converted = SystemClock.elapsedRealtimeNanos()
             if (!bound(bind) || !geometryReady || !epoch.canAnalyze(ticket)) return
             onFrame(CameraFrame(bitmap, image.imageInfo.timestamp, ticket))
+            startup?.mark("first_frame_processed")
             if (Log.isLoggable("ScannerCapture", Log.DEBUG) &&
                 (lastDiagnostic == Long.MIN_VALUE || now - lastDiagnostic >= 2000)
             ) {
@@ -544,7 +561,8 @@ class CameraCaptureController(
         viewport.clear()
         invalidate()
         analysis?.clearAnalyzer()
-        listOfNotNull(preview, analysis, capture).forEach { provider?.unbind(it) }
+        val useCases = listOfNotNull(preview, analysis, capture)
+        if (useCases.isNotEmpty()) provider?.unbind(*useCases.toTypedArray())
         preview = null
         analysis = null
         capture = null
@@ -554,6 +572,7 @@ class CameraCaptureController(
         view = null
         owner?.lifecycle?.removeObserver(observer)
         owner = null
+        startup = null
         updateReady()
     }
 

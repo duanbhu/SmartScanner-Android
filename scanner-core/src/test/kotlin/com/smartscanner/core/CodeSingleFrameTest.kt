@@ -29,11 +29,11 @@ class CodeSingleFrameTest {
     }
     @Test fun OCRKeepsItsExistingMinimumAndSecretSheetRequiresBothResults() {
         val core = ScanCore(ScanConfiguration().apply {
-            kinds = setOf(ScanKind.privacy, ScanKind.barcode); secretSheet = true
+            kinds = setOf(ScanKind.privacy, ScanKind.barcode); requiresOrderNumber = true
         })
         val observation = ScanObservation(listOf(
-            ScanCandidate(ScanKind.privacy, "138****8000", .9, false),
-            ScanCandidate(ScanKind.barcode, "SS123456789", 1.0, false),
+            ScanCandidate(ScanKind.privacy, "138****8000", .9, false, Box(20.0, 20.0, 120.0, 20.0)),
+            ScanCandidate(ScanKind.barcode, "SS123456789", 1.0, false, Box(10.0, 80.0, 180.0, 50.0)),
         ))
         assertNull(core.consume(candidate(ScanKind.barcode), core.ticket(0.0), 20.0))
         assertNull(core.consume(observation, core.ticket(200.0), 220.0))

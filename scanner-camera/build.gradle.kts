@@ -4,7 +4,7 @@ plugins {
     `maven-publish`
 }
 group = "com.smartscanner"
-version = "2.0.0"
+version = "3.0.0"
 android {
     namespace = "com.smartscanner.camera"
     compileSdk = 35
@@ -26,7 +26,7 @@ dependencies {
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     implementation(libs.androidx.core.ktx)
     api(project(":scanner-core"))
-    implementation(project(":scanner-onnx"))
+    androidTestImplementation(project(":scanner-onnx"))
     api(project(":scanner-engine-api"))
     implementation(libs.kotlinx.coroutines.android)
     api("androidx.camera:camera-camera2:1.4.2")

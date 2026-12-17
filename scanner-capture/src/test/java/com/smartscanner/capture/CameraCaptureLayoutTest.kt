@@ -131,6 +131,18 @@ class CameraCaptureLayoutTest {
         assertTrue(fixture.errors.isEmpty())
     }
 
+    @Test fun repeatedBindForSameOwnerAndViewKeepsPendingProviderAndLayout() {
+        val fixture = fixture()
+        val view = PreviewState(laidOut = false)
+        fixture.controller.bind(fixture.owner, view.view)
+        fixture.controller.bind(fixture.owner, view.view)
+        fixture.providerReady()
+        fixture.controller.bind(fixture.owner, view.view)
+        view.layout(1080, 2400)
+        assertEquals(listOf(view.view), fixture.bindings)
+        assertTrue(fixture.errors.isEmpty())
+    }
+
     private fun fixture(): Fixture {
         val context = mockk<Context>()
         every { context.applicationContext } returns context

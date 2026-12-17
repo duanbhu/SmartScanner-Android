@@ -25,7 +25,16 @@ class ScanCoreTest {
   }
  }
  @Test fun boundedLongReplayAndExpiry(){val c=core();repeat(10000){val e=frame(c,it*200.0,o("138%08d".format(it),.99));if(e!=null)c.deliver(e.id);assertTrue(c.candidateCount<=32);assertTrue(c.pendingCount<=16)};val low=core();frame(low,0.0);low.cleanup(7000.0);assertEquals(0,low.candidateCount)}
- @Test fun secretSheet(){val c=core{it.kinds=setOf(ScanKind.phone,ScanKind.privacy,ScanKind.barcode);it.secretSheet=true};val n=o().candidates;val code=ScanCandidate(ScanKind.barcode,"TEST-LABEL",1.0,false);assertNull(frame(c,0.0,ScanObservation(n)));assertNull(frame(c,200.0,ScanObservation(listOf(code))));for(i in 2..3)assertNull(frame(c,i*200.0,ScanObservation(n+code)));assertEquals(2,frame(c,800.0,ScanObservation(n+code))?.candidates?.size)}
+ @Test fun secretSheet() {
+  val core = ScanCore(ScanScenario.ORDER_AND_CONTACT.configuration())
+  val number = o().candidates.single().copy(box = Box(20.0, 20.0, 120.0, 20.0))
+  val code = ScanCandidate(ScanKind.barcode, "TEST-LABEL", 1.0, false, Box(10.0, 80.0, 180.0, 50.0))
+  val pair = ScanObservation(listOf(number, code))
+  assertNull(frame(core, 0.0, ScanObservation(listOf(number))))
+  assertNull(frame(core, 200.0, ScanObservation(listOf(code))))
+  for (i in 2..3) assertNull(frame(core, i * 200.0, pair))
+  assertEquals(2, frame(core, 800.0, pair)?.candidates?.size)
+ }
  @Test fun paddedAndInterleavedRgba(){
   val expected=byteArrayOf(1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16)
   for(stride in listOf(4,6)){val row=2*stride+4;val source=java.nio.ByteBuffer.allocate(row*2);for(y in 0..1)for(x in 0..1)for(c in 0..3)source.put(y*row+x*stride+c,expected[(y*2+x)*4+c]);val packed=RgbaPixels.pack(source,2,2,row,stride);val bytes=ByteArray(16);packed.get(bytes);assertArrayEquals(expected,bytes)}

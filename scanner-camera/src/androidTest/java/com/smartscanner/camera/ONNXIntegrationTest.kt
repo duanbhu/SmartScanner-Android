@@ -41,12 +41,12 @@ class ONNXIntegrationTest {
     val direct=o.candidates.first{it.kind!=ScanKind.privacy}.let{it.direct&&it.confidence>.95}
     instrumentation.runOnMainSync{
      session=ScanSession(app);val config=ScanConfiguration();config.supportsLineBreaks=true;config.recognitionIntervalMs=1.0;config.maxFrameAgeMs=15000.0;config.maxCandidateWindowMs=60000.0
-     session.configure(config);session.resultListener=ScanResultListener{result=it}
+     session.configureForTest(config);session.resultListener=ScanResultListener{result=it}
     }
     try{
      repeat(if(direct)1 else 3){
       val done=CountDownLatch(1);instrumentation.runOnMainSync{session.diagnosticListener=ScanDiagnosticListener{_,_,_,_,_->Handler(Looper.getMainLooper()).post{done.countDown()}}}
-      session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{Pair(bitmap.copy(Bitmap.Config.ARGB_8888,false),null)},{})
+      session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{ScanSession.BitmapFrame(bitmap.copy(Bitmap.Config.ARGB_8888,false))},{})
       assertTrue(done.await(45,TimeUnit.SECONDS));instrumentation.waitForIdleSync()
      }
      assertEquals(expected.readText().trim(),result?.virtualNumber?:result?.phone);assertEquals(if(direct)"confidence" else "votes",result?.confirmationMethod);assertEquals(if(direct)1 else 3,result?.confirmationCount)
@@ -64,12 +64,12 @@ class ONNXIntegrationTest {
   instrumentation.runOnMainSync {
    session=ScanSession(app)
    val config=ScanConfiguration();config.kinds=setOf(ScanKind.phone,ScanKind.privacy,ScanKind.virtual);config.minimumConfirmations=2;config.recognitionIntervalMs=1.0;config.maxFrameAgeMs=15000.0;config.maxCandidateWindowMs=60000.0
-   session.configure(config);session.resultListener=ScanResultListener{results.add(it)}
+   session.configureForTest(config);session.resultListener=ScanResultListener{results.add(it)}
   }
   fun frame(text:String){
    val done=CountDownLatch(1)
    instrumentation.runOnMainSync{session.diagnosticListener=ScanDiagnosticListener{_,_,_,_,_->Handler(Looper.getMainLooper()).post{done.countDown()}};session.statusListener=ScanStatusListener{if(it.startsWith("failed")||it=="frameFailed")done.countDown()}}
-   session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{Pair(image(text),null)},{})
+   session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{ScanSession.BitmapFrame(image(text))},{})
    assertTrue("ONNX frame did not finish",done.await(45,TimeUnit.SECONDS));instrumentation.waitForIdleSync();assertNull(session.lastError?.stackTraceToString(),session.lastError)
   }
   try {
@@ -85,7 +85,7 @@ class ONNXIntegrationTest {
    instrumentation.runOnMainSync {
     session.rescanCurrentTarget()
     val config=ScanConfiguration();config.kinds=setOf(ScanKind.phone);config.minimumConfirmations=2;config.recognitionIntervalMs=1.0;config.highConfidenceThreshold=1.0;config.maxFrameAgeMs=15000.0;config.maxCandidateWindowMs=60000.0;config.needAutoPhoto=true
-    session.configure(config);session.photoCapture={_ -> session.pause()}
+    session.configureForTest(config);session.photoCapture={_ -> session.pause()}
    }
    repeat(2){frame("13800138000")};assertEquals(before,results.size)
    instrumentation.runOnMainSync{session.photoCapture=null;session.resume()}
@@ -134,7 +134,7 @@ class ONNXIntegrationTest {
   val results=mutableListOf<String>()
   instrumentation.runOnMainSync{
    session=ScanSession(app);val c=ScanConfiguration();c.supportsLineBreaks=true;c.highConfidenceThreshold=1.0;c.recognitionIntervalMs=1.0;c.maxFrameAgeMs=15000.0;c.maxCandidateWindowMs=60000.0
-   session.configure(c);session.resultListener=ScanResultListener{results.add(it.virtualNumber?:it.phone?:"unexpected")}
+   session.configureForTest(c);session.resultListener=ScanResultListener{results.add(it.virtualNumber?:it.phone?:"unexpected")}
   }
   fun frame(main:String,below:String){
    val done=CountDownLatch(1)
@@ -142,7 +142,7 @@ class ONNXIntegrationTest {
    session.tryFrame(SystemClock.elapsedRealtime().toDouble(),{
     val bitmap=Bitmap.createBitmap(1024,260,Bitmap.Config.ARGB_8888)
     Canvas(bitmap).apply{drawColor(Color.WHITE);val paint=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=Color.BLACK;textSize=64f};drawText(main,24f,100f,paint);drawText(below,24f,155f,paint)}
-    Pair(bitmap,null)
+    ScanSession.BitmapFrame(bitmap)
    },{})
    assertTrue("Staged OCR did not finish",done.await(45,TimeUnit.SECONDS));instrumentation.waitForIdleSync();assertNull(session.lastError)
   }

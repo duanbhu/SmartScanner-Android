@@ -8,6 +8,103 @@ class FieldAnalysisTest {
  private fun parse(text:String,clipped:Boolean=false):ScanObservation{val box=Box(20.0,60.0,240.0,20.0);return NumberParser.extract(listOf(ScanLine(text,.99,box)),true,bounds,if(clipped)listOf(box)else emptyList())}
  private fun core()=ScanCore(ScanConfiguration().also{it.highConfidenceThreshold=1.0})
  private fun frame(c:ScanCore,n:Int,o:ScanObservation):ScanEvent?{val t=n*200.0;return c.consume(o,c.ticket(t),t+40)}
+ @Test fun livePrivacyLocalExtractionAndDenseMasks() {
+  for ((samples, expected) in listOf(
+   listOf("张** 138****8000","姓名：赵** 电话：138****8000","138****8000（备用）") to "138****8000",
+   listOf("水水冰水水水水8000","水水米水米水水8000","水水冰水米水水8000") to "1******8000",
+   listOf("138水水米水8000","138****8000","138水水冰水水8000") to "138****8000"
+  )) {
+   val c = ScanCore(ScanScenario.CONTACT.configuration(OcrEngine.PPOCR))
+   for ((i, raw) in samples.withIndex()) {
+    val t = i * 200.0
+    val ticket = c.ticket(t)
+    val o = parse(raw)
+    c.observeRisks(o, ticket, t + 10)
+    val event = c.consume(o, ticket, t + 20)
+    if (i < 2) { assertNull(raw, event); continue }
+    assertEquals(raw, 3, event?.hits)
+    assertEquals(expected, c.deliver(requireNotNull(event).id)?.candidates?.first()?.value)
+   }
+  }
+ }
+
+ @Test fun nextLabelAfterPrefixlessRecoveredMask() {
+  val c = ScanCore(ScanScenario.CONTACT.configuration(OcrEngine.PPOCR))
+  val weak = parse("水水米水米水水8000")
+  assertNull(frame(c, 0, weak))
+  assertNull(frame(c, 1, weak))
+  val pending = requireNotNull(frame(c, 2, weak))
+  assertEquals(ScanKind.privacy, c.deliver(pending.id)?.candidates?.first()?.kind)
+  assertEquals(ScanKind.phone, frame(c, 3, parse("13912341234"))?.candidates?.first()?.kind)
+ }
+
+ @Test fun uncertainMaskPreservesOnlyMatchingPrivacyVotes() {
+  val settings = ScanScenario.CONTACT.configuration(OcrEngine.PPOCR).apply {
+   confirmations = mapOf(ScanKind.privacy to 2)
+  }
+  val good = parse("138****8000")
+  val c = ScanCore(settings)
+  assertNull(frame(c, 0, good))
+  assertNull(frame(c, 1, parse("138米水8000")))
+  assertEquals(2, frame(c, 2, good)?.hits)
+  for (bad in listOf("138米水8001", "138水水水水8001", "139水水水水8000", "138****800")) {
+   val switched = ScanCore(settings)
+   assertNull(frame(switched, 0, good))
+   assertNull(frame(switched, 1, parse(bad)))
+   assertNull(bad, frame(switched, 2, good))
+   assertEquals(bad, 2, frame(switched, 3, good)?.hits)
+  }
+ }
+
+ @Test fun weakPrivacyIsLiveOnlyAndCannotAuthorizeDialing() {
+  val settings = ScanScenario.CONTACT.configuration(OcrEngine.PPOCR)
+  val weak = parse("138水水米水8000")
+  assertNull(ScanCore.recognizeStill(weak, settings))
+  val disabled = core()
+  val live = ScanCore(settings)
+  for (n in 0..3) assertNull(frame(disabled, n, weak))
+  assertNull(frame(live, 0, weak))
+  for (n in 1..4) assertNull(frame(live, n, parse("13800138000")))
+  for (raw in listOf("4444444", "水水水水水水800", "水水水水水水80001", "138斗米关大8000", "张** 8000",
+      "水水字字水水水8000", "****1234室", "SF138****8000", "地址：水水水水水水8000", "138水水米水\n8000")) {
+   val c = ScanCore(settings)
+   for (n in 0..3) assertNull(raw, frame(c, n, parse(raw)))
+  }
+  val phone = ScanCore(settings)
+  assertEquals(ScanKind.phone, frame(phone, 0, parse("13844448000"))?.candidates?.first()?.kind)
+ }
+
+ @Test fun privacyRecoversWithoutAuthorizingUnmaskedDigits() {
+  val c = ScanCore(ScanConfiguration().apply { kinds = setOf(ScanKind.phone, ScanKind.privacy, ScanKind.virtual) })
+  assertNull(frame(c, 0, parse("138斗米关大8000")))
+  val good = parse("138****8000")
+  assertNull(frame(c, 1, good))
+  assertNull(frame(c, 2, good))
+  val pending = requireNotNull(frame(c, 3, good))
+  assertEquals(ScanKind.privacy, c.deliver(pending.id)?.candidates?.first()?.kind)
+  for (n in 4..8) assertNull(frame(c, n, parse("13800138000")))
+  for (n in 9..13) assertNull(frame(c, n, parse("13800138000转1234")))
+ }
+
+ @Test fun maskedTailRequiresFreshMatchingVotes() {
+  val c = ScanCore(ScanConfiguration().apply {
+   kinds = setOf(ScanKind.phone, ScanKind.privacy)
+   confirmations = mapOf(ScanKind.privacy to 2)
+  })
+  val incomplete = parse("*******800")
+  val good = parse("*******8000")
+  assertNull(frame(c, 0, incomplete))
+  assertNull(frame(c, 1, good))
+  assertNull(frame(c, 2, parse("*******8001")))
+  assertNull(frame(c, 3, good))
+  val pending = requireNotNull(frame(c, 4, good))
+  assertNull(frame(c, 5, incomplete))
+  assertNull(c.deliver(pending.id))
+  assertNull(frame(c, 6, good))
+  val confirmed = requireNotNull(frame(c, 7, good))
+  assertEquals(2, c.deliver(confirmed.id)?.hits)
+ }
+
  @Test fun sharedFields(){
   val rows=JSONArray(File(System.getProperty("scanner.fixtures"),"fields.json").readText())
   for(i in 0 until rows.length()){

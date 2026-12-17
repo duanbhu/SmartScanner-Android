@@ -121,7 +121,7 @@ class CameraController(private val context:Context,private val preview:PreviewVi
  fun refreshViewport(){if(closed)return;unbind();if(owner.lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED))bind()}
  companion object {
   /** Explicit row/pixel stride and shared viewport crop, then sensor rotation, then screen ROI. */
-  internal fun convert(image:ImageProxy,roi:RectF):Pair<Bitmap,Bitmap?> {
+  internal fun convert(image:ImageProxy,roi:RectF):ScanSession.BitmapFrame {
    val plane=image.planes[0]
    val packed=com.smartscanner.core.RgbaPixels.pack(plane.buffer,image.width,image.height,plane.rowStride,plane.pixelStride)
    packed.rewind();val sensor=Bitmap.createBitmap(image.width,image.height,Bitmap.Config.ARGB_8888)
@@ -132,8 +132,8 @@ class CameraController(private val context:Context,private val preview:PreviewVi
     val full=if(portrait===sensor)sensor.copy(Bitmap.Config.ARGB_8888,false)else portrait
     val x=(full.width*roi.left).toInt().coerceIn(0,full.width-1);val y=(full.height*roi.top).toInt().coerceIn(0,full.height-1)
     val w=(full.width*roi.width()).toInt().coerceIn(1,full.width-x);val h=(full.height*roi.height()).toInt().coerceIn(1,full.height-y)
-    val crop=Bitmap.createBitmap(full,x,y,w,h);val detached=if(crop===full)crop.copy(Bitmap.Config.ARGB_8888,false)else crop
-    return Pair(detached,full)
+    val crop=Bitmap.createBitmap(full,x,y,w,h)
+    return ScanSession.BitmapFrame(crop, full, x, y)
    }catch(e:Throwable){if(portrait!==sensor)portrait?.recycle();throw e}finally{sensor.recycle()}
   }
  }

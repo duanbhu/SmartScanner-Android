@@ -43,23 +43,19 @@ public final class BarcodeDecoder implements BarcodeRecognitionBackend, BarcodeD
 
     @Override public Map<String, Double> getLastDecodeMetrics() { return lastDecodeMetrics; }
 
-    @Override public List<ScanCandidate> decodeCodes(Bitmap image, Set<? extends ScanKind> kinds) {
-        return decode(image, kinds);
-    }
-
-    public List<ScanCandidate> decode(Bitmap bitmap, Set<? extends ScanKind> kinds) {
+    @Override public List<ScanCandidate> decodeCodes(Bitmap bitmap, Set<? extends ScanKind> kinds, Set<String> formats, boolean multiple) {
         if (!enabled(kinds)) return Collections.emptyList();
         long started = System.nanoTime();
         List<CppBarcodeReader.DecodedCode> codes = reader.readBitmap(
-            bitmap, kinds.contains(ScanKind.barcode), kinds.contains(ScanKind.qrcode));
+            bitmap, kinds.contains(ScanKind.barcode), kinds.contains(ScanKind.qrcode), formats, multiple);
         return finish(codes, bitmap.getWidth(), bitmap.getHeight(), false, started);
     }
 
-    @Override public List<ScanCandidate> decodeLuminance(LuminanceFrame image, Set<? extends ScanKind> kinds) {
+    @Override public List<ScanCandidate> decodeLuminance(LuminanceFrame image, Set<? extends ScanKind> kinds, Set<String> formats, boolean multiple) {
         if (!enabled(kinds)) return Collections.emptyList();
         long started = System.nanoTime();
         List<CppBarcodeReader.DecodedCode> codes = reader.readGray(image.getPixels(), image.getWidth(), image.getHeight(),
-            kinds.contains(ScanKind.barcode), kinds.contains(ScanKind.qrcode));
+            kinds.contains(ScanKind.barcode), kinds.contains(ScanKind.qrcode), formats, multiple);
         return finish(codes, image.getWidth(), image.getHeight(), true, started);
     }
 
@@ -103,9 +99,22 @@ public final class BarcodeDecoder implements BarcodeRecognitionBackend, BarcodeD
         List<ScanCandidate> candidates = new ArrayList<>();
         for (CppBarcodeReader.DecodedCode code : codes) {
             candidates.add(new ScanCandidate("QR_CODE".equals(code.format) ? ScanKind.qrcode : ScanKind.barcode,
-                code.text, 1.0, false, new Box(), code.format));
+                code.text, 1.0, false, bounds(code.points, width, height), code.format));
         }
         return candidates;
+    }
+
+    private static Box bounds(Point[] points, int width, int height) {
+        if (points.length == 0) return new Box();
+        int left = width, top = height, right = 0, bottom = 0;
+        for (Point point : points) {
+            left = Math.min(left, point.x);
+            top = Math.min(top, point.y);
+            right = Math.max(right, point.x);
+            bottom = Math.max(bottom, point.y);
+        }
+        // Some 1D results describe a single scanline.
+        return new Box(left, top, Math.max(1, right-left), Math.max(1, bottom-top));
     }
 
     @Override public void close() { lastDecodeMetrics = Collections.emptyMap(); }

@@ -11,18 +11,23 @@ import com.smartscanner.core.*
 
 /** Bundled barcode model. Does not depend on OCR or ZXing. */
 class MLKitBarcodeBackend:BarcodeRecognitionBackend {
- private val scanners=mutableMapOf<Set<ScanKind>,BarcodeScanner>()
+ private val scanners=mutableMapOf<List<Int>,BarcodeScanner>()
  private var closed=false
  private companion object { val lock=Any() }
- override fun decodeCodes(image:Bitmap,kinds:Set<ScanKind>):List<ScanCandidate> = synchronized(lock){
+ override fun decodeCodes(image:Bitmap,kinds:Set<ScanKind>, formats:Set<String>, multiple:Boolean):List<ScanCandidate> = synchronized(lock){
   check(Looper.myLooper()!=Looper.getMainLooper()){ "Recognition must run on a worker thread" };check(!closed)
   val selected=kinds.filter{it==ScanKind.barcode||it==ScanKind.qrcode}.toSet()
   if(selected.isEmpty())return@synchronized emptyList()
-  val scanner=scanners.getOrPut(selected){
-   val formats=mutableListOf<Int>()
-   if(ScanKind.qrcode in selected)formats.add(Barcode.FORMAT_QR_CODE)
-   if(ScanKind.barcode in selected)formats.addAll(listOf(Barcode.FORMAT_CODE_128,Barcode.FORMAT_CODE_39,Barcode.FORMAT_CODE_93,Barcode.FORMAT_CODABAR,Barcode.FORMAT_ITF,Barcode.FORMAT_EAN_13,Barcode.FORMAT_EAN_8,Barcode.FORMAT_UPC_A,Barcode.FORMAT_UPC_E,Barcode.FORMAT_PDF417,Barcode.FORMAT_DATA_MATRIX,Barcode.FORMAT_AZTEC))
-   BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(formats.first(),*formats.drop(1).toIntArray()).build())
+  val allowed = buildList {
+   if (ScanKind.qrcode in selected) add(Barcode.FORMAT_QR_CODE)
+   if (ScanKind.barcode in selected) addAll(listOf(Barcode.FORMAT_CODE_128, Barcode.FORMAT_CODE_39,
+       Barcode.FORMAT_CODE_93, Barcode.FORMAT_CODABAR, Barcode.FORMAT_ITF, Barcode.FORMAT_EAN_13,
+       Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_PDF417,
+       Barcode.FORMAT_DATA_MATRIX, Barcode.FORMAT_AZTEC))
+  }.filter { formats.isEmpty() || formatName(it) in formats }
+  if (allowed.isEmpty()) return@synchronized emptyList()
+  val scanner = scanners.getOrPut(allowed) {
+   BarcodeScanning.getClient(BarcodeScannerOptions.Builder().setBarcodeFormats(allowed.first(), *allowed.drop(1).toIntArray()).build())
   }
   Tasks.await(scanner.process(InputImage.fromBitmap(image,0))).mapNotNull{code->
    val value=code.rawValue?:return@mapNotNull null

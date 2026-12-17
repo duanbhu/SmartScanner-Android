@@ -41,8 +41,16 @@ class SingleLinePriorityTest {
   val masked=listOf(ScanLine("138****",.99,box),ScanLine("8000",.99,next))
   assertTrue(NumberParser.extract(masked,true).candidates.isEmpty())
   val config=ScanConfiguration().apply{kinds=setOf(ScanKind.privacy)};val c=ScanCore(config)
-  val o=NumberParser.extract(listOf(ScanLine("1^_^1234",.99,box)))
-  repeat(3){n->val t=n*200.0;val e=c.consume(o,c.ticket(t),t+30);if(n==2)assertEquals("1*1234",e?.candidates?.first()?.value)else assertNull(e)}
+  listOf("1^_^1234", "*******1234", "934*米*1234").forEachIndexed { n, text ->
+   val o=NumberParser.extract(listOf(ScanLine(text,.99,box)))
+   val t=n*200.0
+   val event=c.consume(o,c.ticket(t),t+30)
+   if(n<2) assertNull(event) else {
+    val delivered=requireNotNull(c.deliver(requireNotNull(event).id))
+    assertEquals(3,delivered.hits)
+    assertEquals("1******1234",delivered.candidates.first().value)
+   }
+  }
  }
  @Test fun contextEdgeVotesAndWeakDigits(){
   for(suffix in listOf("未知文字","请联系商家","合计12.30")){

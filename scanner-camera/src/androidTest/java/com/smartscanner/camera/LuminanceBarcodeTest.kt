@@ -43,7 +43,7 @@ class LuminanceBarcodeTest {
     @Test fun directYReturnsOneFrameWithFormatPositionAndActualDeliveryDiagnostics(){
         lateinit var session:ScanSession;val results=mutableListOf<ScanResult>();val metrics=mutableListOf<Map<String,Double>>();val released=AtomicInteger()
         instrumentation.runOnMainSync{
-            session=ScanSession(app);session.configure(config(),ScannerEngine.GOOGLE,BarcodeEngine.ZXING)
+            session=ScanSession(app);session.configureForTest(config(),OcrEngine.MLKIT,BarcodeEngine.ZXING_CPP)
             session.resultListener=ScanResultListener{assertEquals(Looper.getMainLooper(),Looper.myLooper());results.add(it)}
             session.performanceListener={metrics.add(it)}
         }
@@ -66,13 +66,13 @@ class LuminanceBarcodeTest {
         instrumentation.runOnMainSync{
             session=ScanSession(app);session.cameraInputChanged={changed++}
             assertFalse(session.usesDirectLuminance)
-            session.configure(config());assertTrue(session.usesDirectLuminance)
-            session.configure(config().apply{includeROISnapshot=true});assertFalse(session.usesDirectLuminance)
-            session.configure(config(),barcodeEngine=BarcodeEngine.MLKIT);assertFalse(session.usesDirectLuminance)
-            session.configure(ScanConfiguration().apply{kinds=setOf(ScanKind.phone,ScanKind.barcode);secretSheet=true},barcodeEngine=BarcodeEngine.ZXING)
+            session.configureForTest(config());assertTrue(session.usesDirectLuminance)
+            session.configureForTest(config().apply{includeROISnapshot=true});assertFalse(session.usesDirectLuminance)
+            session.configureForTest(config(),barcodeEngine=BarcodeEngine.MLKIT);assertFalse(session.usesDirectLuminance)
+            session.configureForTest(ScanConfiguration().apply{kinds=setOf(ScanKind.phone,ScanKind.barcode);requiresOrderNumber=true},barcodeEngine=BarcodeEngine.ZXING_CPP)
             assertFalse(session.usesDirectLuminance);assertFalse(session.isCodeOnly)
-            session.configure(config());assertTrue(session.usesDirectLuminance)
-            session.configure(ScanConfiguration());assertFalse(session.usesDirectLuminance)
+            session.configureForTest(config());assertTrue(session.usesDirectLuminance)
+            session.configureForTest(ScanConfiguration());assertFalse(session.usesDirectLuminance)
             assertEquals(5,changed)
         }
         try{
@@ -84,13 +84,13 @@ class LuminanceBarcodeTest {
     @Test fun switchingToMixedModeRejectsInFlightGrayResultAndReleasesOnce(){
         lateinit var session:ScanSession;val results=mutableListOf<ScanResult>();val released=AtomicInteger()
         val entered=CountDownLatch(1);val proceed=CountDownLatch(1);val done=CountDownLatch(1)
-        instrumentation.runOnMainSync{session=ScanSession(app);session.configure(config());session.resultListener=ScanResultListener{results.add(it)}}
+        instrumentation.runOnMainSync{session=ScanSession(app);session.configureForTest(config());session.resultListener=ScanResultListener{results.add(it)}}
         try{
             session.tryLuminanceFrame(SystemClock.elapsedRealtime().toDouble(),{
                 entered.countDown();check(proceed.await(10,TimeUnit.SECONDS));val value=image();ScanSession.LuminanceInput(value,value.fingerprint())
             },{released.incrementAndGet();done.countDown()})
             assertTrue(entered.await(5,TimeUnit.SECONDS))
-            instrumentation.runOnMainSync{session.configure(ScanConfiguration().apply{kinds=setOf(ScanKind.phone,ScanKind.barcode);secretSheet=true})}
+            instrumentation.runOnMainSync{session.configureForTest(ScanConfiguration().apply{kinds=setOf(ScanKind.phone,ScanKind.barcode);requiresOrderNumber=true})}
             proceed.countDown();assertTrue(done.await(10,TimeUnit.SECONDS));instrumentation.waitForIdleSync()
             assertTrue(results.isEmpty());assertEquals(1,released.get())
         }finally{proceed.countDown();instrumentation.runOnMainSync{session.close()}}

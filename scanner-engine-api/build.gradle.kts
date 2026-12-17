@@ -4,7 +4,7 @@ plugins {
     `maven-publish`
 }
 group = "com.smartscanner"
-version = "2.0.0"
+version = "3.0.0"
 android {
     namespace = "com.smartscanner.engine"
     compileSdk = 35
