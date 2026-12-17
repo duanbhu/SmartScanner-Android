@@ -1,0 +1,2459 @@
+{
+  "schemaVersion": 1,
+  "rulesVersion": "number-layout-vnext-1",
+  "status": "implemented-shared-rule-tests-device-validation-pending",
+  "synthetic": true,
+  "defaults": {
+    "roi": [
+      0,
+      0,
+      640,
+      640
+    ],
+    "frameIntervalMs": 200,
+    "repeatSameObservation": true,
+    "independentFrames": true
+  },
+  "notes": [
+    "两端适配器执行同一份合成布局矩阵；真机视频验收另行执行。",
+    "reason 为该场景的主要诊断原因，不要求其他辅助计数为零。",
+    "复杂布局几何分级、超限、多目标与换单还需时序/能力分级用例，不能仅用文本静态样本代替。"
+  ],
+  "cases": [
+    {
+      "id": "shared-row-upper",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"0_1234;159001390","confidence":0.98,"box":[80,345,480,40]},
+        {"text":"00_5678","confidence":0.98,"box":[80,390,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"13800138000转1234"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-lower",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,230,480,40]},
+        {"text":"0_1234;159001390","confidence":0.98,"box":[80,275,480,40]},
+        {"text":"00_5678","confidence":0.98,"box":[80,320,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"15900139000转5678"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-ocr-tilde",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"0~1234;159001390","confidence":0.98,"box":[80,345,480,40]},
+        {"text":"00_5678","confidence":0.98,"box":[80,390,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"13800138000转1234"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-space",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"0_1234 159001390","confidence":0.98,"box":[80,345,480,40]},
+        {"text":"00_5678","confidence":0.98,"box":[80,390,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"13800138000转1234"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-missing-boundary",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"0_1234159001390","confidence":0.98,"box":[80,345,480,40]},
+        {"text":"00_5678","confidence":0.98,"box":[80,390,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"13800138000转1234"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-missing-all-middle-separators",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"01234159001390","confidence":0.98,"box":[80,345,480,40]},
+        {"text":"00_5678","confidence":0.98,"box":[80,390,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"13800138000转1234"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-three-digit-ext",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"0_123；159001390","confidence":0.98,"box":[80,345,480,40]},
+        {"text":"00_5678","confidence":0.98,"box":[80,390,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"13800138000转123"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-cropped-bottom",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"0_1234;159001390","confidence":0.98,"box":[80,345,480,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"13800138000转1234"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-cropped-top",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"0_1234;159001390","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"00_5678","confidence":0.98,"box":[80,345,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"15900139000转5678"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-one-digit-tail",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"0_1234","confidence":0.98,"box":[80,345,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"13800138000转1234"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-two-digit-tail",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"159001390","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"00_5678","confidence":0.98,"box":[80,345,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"virtual","value":"15900139000转5678"}],"minimumDistinctFrames":2,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-complete-above-weak-mask",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"13800138000","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"2_1234","confidence":0.98,"box":[80,345,190,40]}
+      ],
+      "expected": {"selected":[{"kind":"phone","value":"13800138000"}],"minimumDistinctFrames":1,"reason":"waitingForConfirmations"}
+    },
+    {
+      "id": "shared-row-privacy-prefix",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"13800138","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"159_1234","confidence":0.98,"box":[80,345,480,40]}
+      ],
+      "expected": {"selected":[],"minimumDistinctFrames":null,"reason":"privacyExcluded"}
+    },
+    {
+      "id": "shared-row-ocr-asterisk",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"2米1234","confidence":0.98,"box":[80,345,190,40]}
+      ],
+      "expected": {"selected":[],"minimumDistinctFrames":null,"reason":"privacyExcluded"}
+    },
+    {
+      "id": "shared-row-no-boundary-proof",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":true,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"0_1234159001390","confidence":0.98,"box":[80,345,480,40]}
+      ],
+      "expected": {"selected":[],"minimumDistinctFrames":null,"reason":"invalidMain"}
+    },
+    {
+      "id": "shared-row-wrap-disabled",
+      "options": {"kinds":["phone","virtual"],"phoneLineBreaks":false,"extensionLineBreaks":true,"minimumConfirmations":2,"highConfidenceThreshold":0.95},
+      "lines": [
+        {"text":"电话：1380013800","confidence":0.98,"box":[80,300,480,40]},
+        {"text":"0_1234;159001390","confidence":0.98,"box":[80,345,480,40]},
+        {"text":"00_5678","confidence":0.98,"box":[80,390,190,40]}
+      ],
+      "expected": {"selected":[],"minimumDistinctFrames":null,"reason":"privacyExcluded"}
+    },
+    {
+      "id": "phone-split-1-10",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "3800138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "phone-split-2-9",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "800138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "phone-split-3-8",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "00138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "phone-split-4-7",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "0138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "phone-split-5-6",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "phone-split-6-5",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138001",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "38000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "phone-split-7-4",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "8000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "phone-split-8-3",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800138",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "phone-split-9-2",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138001380",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "00",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "phone-split-10-1",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013800",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "0",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-1-13",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "3800138000123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-2-12",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "800138000123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-3-11",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "00138000123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-4-10",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "0138000123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-5-9",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "138000123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-6-8",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138001",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "38000123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-7-7",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "8000123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-8-6",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800138",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "000123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-9-5",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138001380",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "00123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-10-4",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013800",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "0123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-11-3",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-12-2",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138001380001",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "23",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-3-split-13-1",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013800012",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "3",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-1-14",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "38001380001234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-2-13",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "8001380001234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-3-12",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "001380001234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-4-11",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "01380001234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-5-10",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "1380001234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-6-9",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138001",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "380001234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-7-8",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "80001234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-8-7",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800138",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "0001234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-9-6",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138001380",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "001234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-10-5",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013800",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "01234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-11-4",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "1234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-12-3",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138001380001",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-13-2",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013800012",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "34",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "virtual-4-split-14-1",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800138000123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "4",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "unknown-label-wrap",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "收件联系方式：1380013",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "8000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "three-line-main-extension",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "转1234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            100,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "four-line-last-extension-digit",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "转123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            100,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "4",
+          "confidence": 0.99,
+          "box": [
+            20,
+            140,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "space-inside-prefix",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1 38 0013 8000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "unmarked-leading-four",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138001380004123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转4123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "unmarked-leading-five",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138001380005123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转5123"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "long-whitespace-separator",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "8000  转  1234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "virtual",
+            "value": "13800138000转1234"
+          }
+        ],
+        "minimumDistinctFrames": 2,
+        "reason": "waitingForConfirmations"
+      }
+    },
+    {
+      "id": "two-digit-extension-is-incomplete",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "13800123",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [],
+        "minimumDistinctFrames": null,
+        "reason": "incompleteExtension"
+      }
+    },
+    {
+      "id": "phone-wrap-disabled",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": false,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "8000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [],
+        "minimumDistinctFrames": null,
+        "reason": "invalidMain"
+      }
+    },
+    {
+      "id": "extension-wrap-disabled",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": false,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800138000转",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "1234",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [],
+        "minimumDistinctFrames": null,
+        "reason": "incompleteExtension"
+      }
+    },
+    {
+      "id": "virtual-only-does-not-return-main",
+      "options": {
+        "kinds": [
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [],
+        "minimumDistinctFrames": null,
+        "reason": "outputKindDisabled"
+      }
+    },
+    {
+      "id": "independent-privacy-below-main",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800138000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "159****8000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [
+          {
+            "kind": "phone",
+            "value": "13800138000"
+          }
+        ],
+        "minimumDistinctFrames": 1,
+        "reason": "confidence"
+      }
+    },
+    {
+      "id": "privacy-cannot-complete-main",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "1380013",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "159****8000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [],
+        "minimumDistinctFrames": null,
+        "reason": "privacyExcluded"
+      }
+    },
+    {
+      "id": "privacy-never-wraps",
+      "options": {
+        "kinds": [
+          "privacy"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "138****",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        },
+        {
+          "text": "8000",
+          "confidence": 0.99,
+          "box": [
+            20,
+            60,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [],
+        "minimumDistinctFrames": null,
+        "reason": "privacyExcluded"
+      }
+    },
+    {
+      "id": "long-unexplained-number",
+      "options": {
+        "kinds": [
+          "phone",
+          "virtual"
+        ],
+        "phoneLineBreaks": true,
+        "extensionLineBreaks": true,
+        "minimumConfirmations": 2,
+        "highConfidenceThreshold": 0.95
+      },
+      "lines": [
+        {
+          "text": "13800138000123456",
+          "confidence": 0.99,
+          "box": [
+            20,
+            20,
+            300,
+            30
+          ]
+        }
+      ],
+      "expected": {
+        "selected": [],
+        "minimumDistinctFrames": null,
+        "reason": "invalidMain"
+      }
+    }
+  ]
+}

@@ -1,0 +1,963 @@
+[
+  {
+    "name": "receipt1",
+    "lines": [
+      {
+        "text": "手机:183-7995-7",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "195",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "18379957195"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "spaces",
+    "lines": [
+      {
+        "text": "183 7995 7",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "195",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "18379957195"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "missing-separators",
+    "lines": [
+      {
+        "text": "18379957",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "195",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "18379957195"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "prefix-like-real-continuation",
+    "lines": [
+      {
+        "text": "18379957",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "159",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "18379957159"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "wrap-disabled",
+    "lines": [
+      {
+        "text": "18379957",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "195",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [],
+    "riskyFields": 0,
+    "lineBreaks": false
+  },
+  {
+    "name": "receipt2",
+    "lines": [
+      {
+        "text": "15543492474_5559",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "159****4433",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "15543492474转5559",
+      "159****4433"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "receipt2-partial-extension",
+    "lines": [
+      {
+        "text": "15543492474_5",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "159****4433",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "159****4433"
+    ],
+    "riskyFields": 1,
+    "lineBreaks": true
+  },
+  {
+    "name": "receipt2-no-extension",
+    "lines": [
+      {
+        "text": "15543492474",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "159****4433",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "15543492474",
+      "159****4433"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "receipt3",
+    "lines": [
+      {
+        "text": "手机号码:176****",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "2667",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "虚拟号码:1304332",
+        "box": [
+          20,
+          80,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "8174 转 1633",
+        "box": [
+          20,
+          110,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "备用号码:1868430",
+        "box": [
+          20,
+          140,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "2804 转 9113",
+        "box": [
+          20,
+          170,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13043328174转1633",
+      "18684302804转9113"
+    ],
+    "riskyFields": 1,
+    "lineBreaks": true
+  },
+  {
+    "name": "receipt4",
+    "lines": [
+      {
+        "text": "手机号码:176****",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "2609",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "虚拟号码:1301922",
+        "box": [
+          20,
+          80,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "3047 转 3543",
+        "box": [
+          20,
+          110,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "备用号码:1319435",
+        "box": [
+          20,
+          140,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "0431 转 9495",
+        "box": [
+          20,
+          170,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13019223047转3543",
+      "13194350431转9495"
+    ],
+    "riskyFields": 1,
+    "lineBreaks": true
+  },
+  {
+    "name": "receipt5",
+    "lines": [
+      {
+        "text": "手机:138-4487-7",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "443",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13844877443"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "receipt6",
+    "lines": [
+      {
+        "text": "手机:132-7806-9338",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13278069338"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "nonstandard-mask",
+    "lines": [
+      {
+        "text": "1^_^1234",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "1******1234"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "prefixless-mask",
+    "lines": [
+      {
+        "text": "*******1234",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "1******1234"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "short-privacy-mask",
+    "lines": [{"text": "138*1234", "box": [20, 20, 240, 20]}],
+    "values": ["138****1234"],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "two-digit-privacy-prefix",
+    "lines": [{"text": "13＊米＊1234", "box": [20, 20, 240, 20]}],
+    "values": ["13*****1234"],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "invalid-privacy-prefix",
+    "lines": [{"text": "934****1234", "box": [20, 20, 240, 20]}],
+    "values": ["1******1234"],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "incomplete-privacy-tail",
+    "lines": [{"text": "138****123", "box": [20, 20, 240, 20]}],
+    "values": [],
+    "riskyFields": 1,
+    "lineBreaks": true
+  },
+  {
+    "name": "weak-mask",
+    "lines": [
+      {
+        "text": "1米关1234",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [],
+    "riskyFields": 1,
+    "lineBreaks": true
+  },
+  {
+    "name": "privacy-wrap",
+    "lines": [
+      {
+        "text": "176****",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "2667",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [],
+    "riskyFields": 1,
+    "lineBreaks": true
+  },
+  {
+    "name": "unknown-separator",
+    "lines": [
+      {
+        "text": "13800138000≈1234",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000转1234"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "unknown-gap-same-field",
+    "lines": [
+      {
+        "text": "13800138000,1234",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000转1234"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "bare-extension-cross-line",
+    "lines": [
+      {
+        "text": "13800138000",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "1234",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000转1234"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "explicit-extension-cross-line",
+    "lines": [
+      {
+        "text": "13800138000转",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "1234",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000转1234"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "labeled-virtual-wrap",
+    "lines": [
+      {
+        "text": "虚拟号码:13800138000",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "1234",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000转1234"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "genuine-leading-four",
+    "lines": [
+      {
+        "text": "13800138000转4123",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000转4123"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "ambiguous-four",
+    "lines": [
+      {
+        "text": "138001380004123",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000转4123"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "ambiguous-five",
+    "lines": [
+      {
+        "text": "138001380005123",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000转5123"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "ambiguous-digit-marker",
+    "lines": [
+      {
+        "text": "1380013800041234",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [],
+    "riskyFields": 1,
+    "lineBreaks": true
+  },
+  {
+    "name": "privacy-not-continuation",
+    "lines": [
+      {
+        "text": "18379957",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "159****4433",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "159****4433"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "address-not-continuation",
+    "lines": [
+      {
+        "text": "18379957",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "地址:195号",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "large-gap",
+    "lines": [
+      {
+        "text": "18379957",
+        "box": [
+          20,
+          20,
+          200,
+          20
+        ]
+      },
+      {
+        "text": "195",
+        "box": [
+          20,
+          150,
+          100,
+          20
+        ]
+      }
+    ],
+    "values": [],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "new-phone-label",
+    "lines": [
+      {
+        "text": "18379957",
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "手机:159",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "same-row-blocks",
+    "lines": [
+      {
+        "text": "138",
+        "box": [
+          20,
+          20,
+          60,
+          20
+        ]
+      },
+      {
+        "text": "0013",
+        "box": [
+          90,
+          20,
+          80,
+          20
+        ]
+      },
+      {
+        "text": "8000",
+        "box": [
+          180,
+          20,
+          80,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "riskyFields": 0,
+    "lineBreaks": true
+  },
+  {
+    "name": "real-ocr-short-clipped-next-row-must-not-join-extension",
+    "lineBreaks": true,
+    "lines": [
+      {
+        "text": "虚拟号码：1304332",
+        "box": [
+          22,
+          72,
+          349,
+          81
+        ]
+      },
+      {
+        "text": "8174 转1633",
+        "box": [
+          21,
+          122,
+          270,
+          71
+        ]
+      },
+      {
+        "text": "1968430",
+        "box": [
+          223,
+          165,
+          143,
+          28
+        ]
+      }
+    ],
+    "values": [
+      "13043328174转1633"
+    ],
+    "riskyFields": 0
+  },
+  {
+    "name": "real-skewed-rows-and-unknown-marker",
+    "lineBreaks": true,
+    "lines": [
+      {
+        "text": "虚拟号码：1301922",
+        "box": [
+          31,
+          113,
+          432,
+          113
+        ]
+      },
+      {
+        "text": "3047 枝 3543",
+        "box": [
+          22,
+          168,
+          337,
+          94
+        ]
+      }
+    ],
+    "values": [
+      "13019223047转3543"
+    ],
+    "riskyFields": 0
+  },
+  {
+    "name": "same-row-fragments-with-vertical-jitter",
+    "lineBreaks": false,
+    "lines": [
+      {
+        "text": "1380013",
+        "box": [
+          20,
+          51,
+          100,
+          20
+        ]
+      },
+      {
+        "text": "8000",
+        "box": [
+          123,
+          50,
+          65,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "riskyFields": 0
+  },
+  {
+    "name": "space-does-not-remove-digit-marker-ambiguity",
+    "lineBreaks": true,
+    "lines": [
+      {
+        "text": "13800138000 4123",
+        "box": [
+          20,
+          50,
+          240,
+          20
+        ]
+      }
+    ],
+    "values": [
+      "13800138000转4123"
+    ],
+    "riskyFields": 0
+  }
+]

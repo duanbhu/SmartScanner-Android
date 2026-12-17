@@ -1,0 +1,156 @@
+[
+  {
+    "text": "13800138000",
+    "kind": "phone",
+    "value": "13800138000",
+    "direct": true
+  },
+  {
+    "text": "138-0013-8000",
+    "kind": "phone",
+    "value": "13800138000",
+    "direct": true
+  },
+  {
+    "text": "电话13800138000",
+    "kind": "phone",
+    "value": "13800138000",
+    "direct": true
+  },
+  {
+    "text": "13800138000转1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000ext123",
+    "kind": "virtual",
+    "value": "13800138000转123",
+    "direct": true
+  },
+  {
+    "text": "138****8000",
+    "kind": "privacy",
+    "value": "138****8000",
+    "direct": false
+  },
+  {
+    "text": "1******8000",
+    "kind": "privacy",
+    "value": "1******8000",
+    "direct": false
+  },
+  {
+    "text": "YT13800138000",
+    "kind": null
+  },
+  {
+    "text": "DPK13800138000",
+    "kind": null
+  },
+  {
+    "text": "9138001380009",
+    "kind": null
+  },
+  {
+    "text": "12800138000",
+    "kind": null
+  },
+  {
+    "text": "138OO138000",
+    "kind": "phone",
+    "value": "13800138000",
+    "direct": false
+  },
+  {
+    "text": "13800138000 1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000-1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000_1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000#1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000$1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000*1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000/1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000|1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000。1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000车转1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000专1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "13800138000分机1234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "138001380001234",
+    "kind": "virtual",
+    "value": "13800138000转1234",
+    "direct": true
+  },
+  {
+    "text": "138***8000",
+    "kind": "privacy",
+    "value": "138****8000",
+    "direct": false
+  },
+  {
+    "text": "客户13800138000",
+    "kind": "phone",
+    "value": "13800138000",
+    "direct": false
+  }
+]

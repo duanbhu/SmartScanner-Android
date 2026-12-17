@@ -1,0 +1,253 @@
+[
+  {
+    "name": "threshold_equal_votes",
+    "scores": [
+      0.95,
+      0.95,
+      0.95
+    ],
+    "captures": [
+      0,
+      200,
+      400
+    ],
+    "latencies": [
+      50,
+      50,
+      50
+    ],
+    "events": [
+      2
+    ]
+  },
+  {
+    "name": "above_threshold_direct",
+    "scores": [
+      0.951
+    ],
+    "captures": [
+      0
+    ],
+    "latencies": [
+      50
+    ],
+    "events": [
+      0
+    ]
+  },
+  {
+    "name": "low_quality_never_votes",
+    "scores": [
+      0.49,
+      0.49,
+      0.49,
+      0.49,
+      0.49
+    ],
+    "captures": [
+      0,
+      200,
+      400,
+      600,
+      800
+    ],
+    "latencies": [
+      50,
+      50,
+      50,
+      50,
+      50
+    ],
+    "events": []
+  },
+  {
+    "name": "serial_700ms",
+    "scores": [
+      0.9,
+      0.9,
+      0.9
+    ],
+    "captures": [
+      0,
+      700,
+      1400
+    ],
+    "latencies": [
+      700,
+      700,
+      700
+    ],
+    "events": [
+      2
+    ]
+  },
+  {
+    "name": "aged_frame_rejected",
+    "scores": [
+      0.99
+    ],
+    "captures": [
+      0
+    ],
+    "latencies": [
+      2100
+    ],
+    "events": []
+  },
+  {
+    "name": "window_growth_retains_tickets",
+    "scores": [
+      0.9,
+      0.9,
+      0.9
+    ],
+    "captures": [
+      0,
+      1000,
+      3000
+    ],
+    "latencies": [
+      100,
+      100,
+      100
+    ],
+    "events": [
+      2
+    ]
+  },
+  {
+    "name": "mixed_context_requires_votes",
+    "scores": [
+      0.99,
+      0.99,
+      0.99
+    ],
+    "captures": [
+      0,
+      200,
+      400
+    ],
+    "latencies": [
+      50,
+      50,
+      50
+    ],
+    "text": "客户13800138000",
+    "events": [
+      2
+    ]
+  },
+  {
+    "name": "digit_correction_requires_votes",
+    "scores": [
+      0.99,
+      0.99,
+      0.99
+    ],
+    "captures": [
+      0,
+      200,
+      400
+    ],
+    "latencies": [
+      50,
+      50,
+      50
+    ],
+    "text": "138OO138000",
+    "events": [
+      2
+    ]
+  },
+  {
+    "name": "two_hits_configurable",
+    "scores": [
+      0.8,
+      0.8
+    ],
+    "captures": [
+      0,
+      200
+    ],
+    "latencies": [
+      50,
+      50
+    ],
+    "hits": 2,
+    "events": [
+      1
+    ]
+  },
+  {
+    "name": "fixed_window_cannot_fit_slow_frames",
+    "scores": [
+      0.9,
+      0.9,
+      0.9,
+      0.9
+    ],
+    "captures": [
+      0,
+      700,
+      1400,
+      2100
+    ],
+    "latencies": [
+      700,
+      700,
+      700,
+      700
+    ],
+    "maxWindow": 2000,
+    "events": []
+  },
+  {
+    "name": "same_target_only_once",
+    "scores": [
+      0.99,
+      0.99,
+      0.99,
+      0.99,
+      0.99
+    ],
+    "captures": [
+      0,
+      200,
+      400,
+      600,
+      800
+    ],
+    "latencies": [
+      50,
+      50,
+      50,
+      50,
+      50
+    ],
+    "events": [
+      0
+    ]
+  },
+  {
+    "name": "phone_label_fast_path",
+    "scores": [
+      0.99,
+      0.99,
+      0.99
+    ],
+    "captures": [
+      0,
+      200,
+      400
+    ],
+    "latencies": [
+      50,
+      50,
+      50
+    ],
+    "text": "电话13800138000",
+    "events": [
+      0
+    ]
+  }
+]

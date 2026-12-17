@@ -1,0 +1,822 @@
+[
+  {
+    "name": "historical_extension_recovers_to_clean_phone",
+    "frames": [
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.99
+      },
+      {
+        "text": "13800138000",
+        "score": 0.99
+      },
+      {
+        "text": "13800138000",
+        "score": 0.99
+      },
+      {
+        "text": "13800138000",
+        "score": 0.99
+      }
+    ],
+    "events": [
+      3
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "hits": [
+      3
+    ]
+  },
+  {
+    "name": "current_extension_fragment_stays_blocked",
+    "frames": [
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      }
+    ],
+    "events": [],
+    "values": [],
+    "hits": []
+  },
+  {
+    "name": "historical_ambiguity_recovers",
+    "frames": [
+      {
+        "text": "138001380004567",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      }
+    ],
+    "events": [
+      3
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "hits": [
+      3
+    ]
+  },
+  {
+    "name": "risk_refresh_restarts_clean_confirmation",
+    "frames": [
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      }
+    ],
+    "events": [
+      5
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "hits": [
+      3
+    ]
+  },
+  {
+    "name": "privacy_same_field_stays_blocked",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      }
+    ],
+    "events": [],
+    "values": [],
+    "hits": []
+  },
+  {
+    "name": "different_complete_phone_does_not_inherit_privacy",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138001",
+        "score": 0.99
+      },
+      {
+        "text": "13800138001",
+        "score": 0.99
+      },
+      {
+        "text": "13800138001",
+        "score": 0.99
+      },
+      {
+        "text": "13800138001",
+        "score": 0.99
+      }
+    ],
+    "events": [
+      2
+    ],
+    "values": [
+      "13800138001"
+    ],
+    "hits": [
+      1
+    ]
+  },
+  {
+    "name": "risk_departure_before_any_delivery",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9
+      },
+      {
+        "text": "",
+        "score": 0.9,
+        "time": 400,
+        "depart": true
+      },
+      {
+        "text": "",
+        "score": 0.9,
+        "time": 800,
+        "depart": true
+      },
+      {
+        "text": "",
+        "score": 0.9,
+        "time": 1200,
+        "depart": true
+      },
+      {
+        "text": "13800138000",
+        "score": 0.99,
+        "time": 1400
+      }
+    ],
+    "events": [
+      5
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "hits": [
+      1
+    ]
+  },
+  {
+    "name": "masked_field_is_not_empty_departure",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9,
+        "depart": true
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9,
+        "depart": true
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9,
+        "depart": true
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9,
+        "depart": true
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9,
+        "depart": true
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      }
+    ],
+    "events": [],
+    "values": [],
+    "hits": []
+  },
+  {
+    "name": "interleaved_numbers_keep_independent_votes",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13900139000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13900139000",
+        "score": 0.9
+      },
+      {
+        "text": "13900139000",
+        "score": 0.9
+      }
+    ],
+    "events": [
+      3,
+      5
+    ],
+    "values": [
+      "13800138000",
+      "13900139000"
+    ],
+    "hits": [
+      3,
+      3
+    ]
+  },
+  {
+    "name": "unrelated_risky_field_keeps_other_votes",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13900139000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      }
+    ],
+    "events": [
+      3
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "hits": [
+      3
+    ]
+  },
+  {
+    "name": "same_number_new_position_gets_new_scope",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9,
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9,
+        "box": [
+          20,
+          20,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9,
+        "box": [
+          20,
+          160,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9,
+        "box": [
+          20,
+          160,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9,
+        "box": [
+          20,
+          160,
+          240,
+          20
+        ]
+      }
+    ],
+    "events": [
+      4
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "hits": [
+      3
+    ]
+  },
+  {
+    "name": "recovery_uses_configured_two_frames",
+    "confirmations": 2,
+    "frames": [
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      }
+    ],
+    "events": [
+      2
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "hits": [
+      2
+    ]
+  },
+  {
+    "name": "recovery_uses_valid_frames_with_gap",
+    "frames": [
+      {
+        "text": "13800138000转5",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      }
+    ],
+    "events": [
+      4
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "hits": [
+      3
+    ]
+  },
+  {
+    "name": "privacy_revokes_unselected_retained_votes",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13900139000",
+        "score": 0.9
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      }
+    ],
+    "events": [],
+    "values": [],
+    "hits": []
+  },
+  {
+    "name": "privacy_revokes_only_matching_retained_votes",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13900139000",
+        "score": 0.9
+      },
+      {
+        "text": "13900139000",
+        "score": 0.9
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9
+      },
+      {
+        "text": "13900139000",
+        "score": 0.9
+      }
+    ],
+    "events": [
+      5
+    ],
+    "values": [
+      "13900139000"
+    ],
+    "hits": [
+      3
+    ]
+  },
+  {
+    "name": "independent_privacy_row_preserves_unselected_votes",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13900139000",
+        "score": 0.9
+      },
+      {
+        "text": "138****8000",
+        "score": 0.9,
+        "box": [
+          20,
+          100,
+          240,
+          20
+        ]
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      }
+    ],
+    "events": [
+      4
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "hits": [
+      3
+    ]
+  },
+  {
+    "name": "incompatible_privacy_tail_preserves_unselected_votes",
+    "frames": [
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      },
+      {
+        "text": "13900139000",
+        "score": 0.9
+      },
+      {
+        "text": "138****1234",
+        "score": 0.9
+      },
+      {
+        "text": "13800138000",
+        "score": 0.9
+      }
+    ],
+    "events": [
+      4
+    ],
+    "values": [
+      "13800138000"
+    ],
+    "hits": [
+      3
+    ]
+  },
+  {
+    "name": "voting_fields_remain_evictable_at_capacity",
+    "frames": [
+      {
+        "text": "13800000000",
+        "score": 0.9
+      },
+      {
+        "text": "13800000001",
+        "score": 0.9
+      },
+      {
+        "text": "13800000002",
+        "score": 0.9
+      },
+      {
+        "text": "13800000003",
+        "score": 0.9
+      },
+      {
+        "text": "13800000004",
+        "score": 0.9
+      },
+      {
+        "text": "13800000005",
+        "score": 0.9
+      },
+      {
+        "text": "13800000006",
+        "score": 0.9
+      },
+      {
+        "text": "13800000007",
+        "score": 0.9
+      },
+      {
+        "text": "13800000008",
+        "score": 0.9
+      },
+      {
+        "text": "13800000009",
+        "score": 0.9
+      },
+      {
+        "text": "13800000010",
+        "score": 0.9
+      },
+      {
+        "text": "13800000011",
+        "score": 0.9
+      },
+      {
+        "text": "13800000012",
+        "score": 0.9
+      },
+      {
+        "text": "13800000013",
+        "score": 0.9
+      },
+      {
+        "text": "13800000014",
+        "score": 0.9
+      },
+      {
+        "text": "13800000015",
+        "score": 0.9
+      },
+      {
+        "text": "13800000016",
+        "score": 0.9
+      },
+      {
+        "text": "13800000017",
+        "score": 0.9
+      },
+      {
+        "text": "13800000018",
+        "score": 0.9
+      },
+      {
+        "text": "13800000019",
+        "score": 0.9
+      },
+      {
+        "text": "13800000020",
+        "score": 0.9
+      },
+      {
+        "text": "13800000021",
+        "score": 0.9
+      },
+      {
+        "text": "13800000022",
+        "score": 0.9
+      },
+      {
+        "text": "13800000023",
+        "score": 0.9
+      },
+      {
+        "text": "13800000024",
+        "score": 0.9
+      },
+      {
+        "text": "13800000025",
+        "score": 0.9
+      },
+      {
+        "text": "13800000026",
+        "score": 0.9
+      },
+      {
+        "text": "13800000027",
+        "score": 0.9
+      },
+      {
+        "text": "13800000028",
+        "score": 0.9
+      },
+      {
+        "text": "13800000029",
+        "score": 0.9
+      },
+      {
+        "text": "13800000030",
+        "score": 0.9
+      },
+      {
+        "text": "13800000031",
+        "score": 0.9
+      },
+      {
+        "text": "13912345678",
+        "score": 0.9
+      },
+      {
+        "text": "13912345678",
+        "score": 0.9
+      },
+      {
+        "text": "13912345678",
+        "score": 0.9
+      }
+    ],
+    "events": [
+      34
+    ],
+    "values": [
+      "13912345678"
+    ],
+    "hits": [
+      3
+    ]
+  }
+]
