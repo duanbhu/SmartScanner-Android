@@ -39,7 +39,7 @@ internal object ReceiptWrap {
                     if (left >= .65*h || gap !in .50*h..1.45*h || b.box.width > h) continue
                     if (text.length == 16 && (text[10] != text[11] || b.confidence < .60)) continue
                 } else {
-                    val steep = abs(slopes[i]) >= .30 && prefix.length >= 7 && dy > h && abs(gap) <= .40*h
+                    val steep = abs(slopes[i]) >= .30 && prefix.length >= 7 && dy > h && abs(gap) <= .70*h
                     if (gap !in .45*h..1.60*h && !steep) continue
                     if (context.isEmpty()) {
                         if (a.box.x <= b.box.right+h || a.confidence < .92) continue
