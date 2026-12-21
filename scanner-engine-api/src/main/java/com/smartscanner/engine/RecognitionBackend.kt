@@ -9,6 +9,13 @@ interface RecognitionBackend:AutoCloseable {
  fun recognizeText(image:Bitmap):List<ScanLine>
 }
 
+/** 可选的原行补读能力。旧引擎继续使用 recognizeText。 */
+interface PhoneRecognitionBackend : RecognitionBackend {
+    fun recognizePhones(image: Bitmap, config: ScanConfiguration, allowRetry: Boolean): PhoneReading
+}
+
+data class PhoneReading(val lines: List<ScanLine>, val retried: Boolean, val recovered: Boolean)
+
 interface BarcodeRecognitionBackend:AutoCloseable {
  fun decodeCodes(image:Bitmap,kinds:Set<ScanKind>, formats:Set<String> = emptySet(), multiple:Boolean = false):List<ScanCandidate>
 }

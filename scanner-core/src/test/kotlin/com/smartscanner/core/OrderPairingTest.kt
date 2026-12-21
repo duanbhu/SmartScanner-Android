@@ -95,6 +95,7 @@ class OrderPairingTest {
             val config = ScanConfiguration().apply {
                 kinds = if (orderOnly) setOf(ScanKind.barcode) else setOf(ScanKind.barcode, ScanKind.qrcode)
                 requiresOrderNumber = orderOnly
+                if (orderOnly) orderNumberPattern = ".+" // 本用例验证原始短码的精确去重
             }
             val core = ScanCore(config)
             val codes = if (orderOnly) listOf(a, a, a) else listOf(qr, qr, a)
@@ -110,6 +111,7 @@ class OrderPairingTest {
         val core = ScanCore(ScanConfiguration().apply {
             kinds = setOf(ScanKind.barcode)
             requiresOrderNumber = true
+            orderNumberPattern = ".+"
             confirmations = mapOf(ScanKind.barcode to 2)
         })
         val repeats = ScanObservation(listOf(a,a,a))

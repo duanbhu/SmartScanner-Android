@@ -49,7 +49,11 @@ fun recognizeImage(context: Context, image: Bitmap, configuration: ScanConfigura
   RecognitionBackends.createBarcode(engine).use { it.decodeCodes(image, config.kinds, config.barcodeFormats, config.detectMultipleCodes) }
  }.orEmpty()
  val lines = config.ocrEngine?.let { engine ->
-  RecognitionBackends.create(context.applicationContext, engine).use { it.recognizeText(image) }
+  RecognitionBackends.create(context.applicationContext, engine).use { backend ->
+   if (backend is PhoneRecognitionBackend && config.kinds == ScanScenario.PHONE_OR_VIRTUAL.kinds)
+    backend.recognizePhones(image, config, allowRetry = true).lines
+   else backend.recognizeText(image)
+  }
  }.orEmpty()
  val parsed = NumberParser.extract(lines, config.supportsLineBreaks, Box(0.0, 0.0, image.width.toDouble(), image.height.toDouble()),
      phoneLineBreaks = config.phoneLineBreaks, extensionLineBreaks = config.extensionLineBreaks)
@@ -236,7 +240,7 @@ class ScanSession(context: Context):AutoCloseable {
      fun recognize(): Pair<ScanObservation, Double> {
       if (recognizer == null) return ScanObservation(emptyList()) to 0.0
       val start = nowMs()
-      val parsed = analyze(recognizer.recognizeText(roi), roi, snapshot.supportsLineBreaks, snapshot.phoneLineBreaks, snapshot.extensionLineBreaks)
+      val parsed = recognizeFrameText(recognizer, roi, snapshot, thermal <= 1)
       return parsed to (nowMs() - start)
      }
      val (codeResult, textResult) = if (snapshot.parallelRecognition && decoder != null && recognizer != null && thermal <= 1) {
@@ -251,7 +255,7 @@ class ScanSession(context: Context):AutoCloseable {
      val (decoded, codeMs) = codeResult
      val (parsed, textMs) = textResult
      var observation = parsed
-     val localRefinement = recognizer?.supportsLocalRefinement == true
+     val localRefinement = recognizer?.supportsLocalRefinement == true && parsed.layoutMetrics["lineRetryCount"] == null
      val metrics = observation.layoutMetrics + mapOf(
          "barcodeWidth" to codeImage.width.toDouble(), "barcodeHeight" to codeImage.height.toDouble(),
          "barcodeTotalMs" to codeMs, "barcodeCandidates" to decoded.size.toDouble(), "textTotalMs" to textMs,
@@ -277,10 +281,6 @@ class ScanSession(context: Context):AutoCloseable {
     finally{if(!handed){roi?.recycle();if(full!==roi)full?.recycle()};if(!released)release()}
    }
   } }, release))
- }
- private fun analyze(lines:List<ScanLine>,image:Bitmap,lineBreaks:Boolean,phoneLineBreaks:Boolean?,extensionLineBreaks:Boolean?):ScanObservation {
-  // OCR text and layout determine validity; border pixels are not truncation evidence.
-  return NumberParser.extract(lines,lineBreaks,Box(0.0,0.0,image.width.toDouble(),image.height.toDouble()),phoneLineBreaks=phoneLineBreaks,extensionLineBreaks=extensionLineBreaks)
  }
  private fun dispose(w:Work){w.roi.recycle();if(w.full!==w.roi)w.full?.recycle();releaseAdmission()}
  private fun acceptRaw(w:Work){

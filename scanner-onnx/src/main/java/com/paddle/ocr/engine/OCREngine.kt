@@ -21,6 +21,9 @@ import com.paddle.ocr.PaddleOCRConfig
 import com.paddle.ocr.model.ModelConfig
 import com.paddle.ocr.model.OCRError
 import com.paddle.ocr.model.OCRResult
+import com.paddle.ocr.model.OCRBox
+import org.opencv.core.Size
+import org.opencv.imgproc.Imgproc
 import com.paddle.ocr.postprocess.BoxSorter
 import com.paddle.ocr.postprocess.QuadTextCrop
 import com.paddle.ocr.util.BitmapUtils
@@ -55,6 +58,21 @@ class OCREngine(
     fun run(bitmap: Bitmap): OCREngineResult {
         val srcMat = BitmapUtils.bitmapToBGRMat(bitmap)
         return runWithOwnedMat(srcMat)
+    }
+
+    // 复用识别会话，补读不再执行文本检测。
+    internal fun reread(bitmap: Bitmap, box: OCRBox, stretch: Boolean): OCRResult? {
+        val src = BitmapUtils.bitmapToBGRMat(bitmap)
+        val crop = try { QuadTextCrop.crop(src, box) } finally { src.release() }
+        try {
+            if (crop.empty() || crop.cols() > 2048 || crop.rows() > 1024) return null
+            if (stretch) Imgproc.resize(crop, crop, Size(crop.cols() * 2.0, crop.rows().toDouble()))
+            val read = recognitionEngine.recognize(listOf(crop)).evidence.singleOrNull() ?: return null
+            return OCRResult(box, read.text, read.confidence, characterConfidences = read.characterConfidences,
+                characterPositions = read.characterPositions)
+        } finally {
+            crop.release()
+        }
     }
 
     fun run(imageBytes: ByteArray): OCREngineResult {

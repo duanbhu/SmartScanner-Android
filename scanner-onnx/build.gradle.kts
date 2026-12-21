@@ -14,6 +14,7 @@ android {
     publishing { singleVariant("release") { withSourcesJar() } }
 }
 dependencies {
+    testImplementation(libs.junit)
     implementation(project(":scanner-engine-api"))
     implementation(libs.onnxruntime.android)
     implementation(libs.opencv.android)

@@ -109,6 +109,13 @@ internal class FieldTracker {
    if(FieldRisk.privacy !in r.risks)r.revision++
    r.risks=r.risks+FieldRisk.privacy;r.recovering=false;r.cleanCount=0;r.cleanSignature="";r.cleanFrame=0;invalidated.add(r.id);voteInvalidated.add(r.id)
   }
+  if (pairs.isNotEmpty() && kinds == ScanScenario.PHONE_OR_VIRTUAL.kinds) {
+   pairs = preferredNumbers(pairs, o.sourceLines).toMutableList()
+   if (pairs.isEmpty()) {
+    selected?.let { invalidated.add(it); voteInvalidated.add(it) }
+    selected = null
+   }
+  }
   if(pairs.isEmpty())return null
   val complete=pairs.filter{it.first.risks.isEmpty()&&it.first.candidates.any{c->c.kind in kinds}}
   if(complete.isNotEmpty()){

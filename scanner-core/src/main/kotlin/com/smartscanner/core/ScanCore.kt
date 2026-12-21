@@ -45,7 +45,12 @@ class ScanConfiguration {
     var minimumCandidateConfidence = 0.50
     var minimumConfirmations = 3
     var confirmations:Map<ScanKind,Int> = emptyMap()
-    var recognitionIntervalMs = 200.0
+    private val orderOnly get() = requiresOrderNumber && kinds == ScanScenario.ORDER_NUMBER.kinds
+    internal val phoneOrVirtual get() = kinds == ScanScenario.PHONE_OR_VIRTUAL.kinds
+    private var intervalOverride: Double? = null
+    var recognitionIntervalMs: Double
+        get() = intervalOverride ?: if (orderOnly || phoneOrVirtual) 80.0 else 200.0
+        set(value) { intervalOverride = value }
     var candidateWindowMs = 2000.0
     var maxCandidateWindowMs = 6000.0
     var maxFrameAgeMs = 2000.0
@@ -62,7 +67,10 @@ class ScanConfiguration {
         get() = requiresOrderNumber || field
     var parallelRecognition = false
     var requiresOrderNumber = false
-    var orderNumberPattern: String? = null
+    private var patternOverride: String? = null
+    var orderNumberPattern: String?
+        get() = patternOverride ?: if (orderOnly) ".{6,}" else null
+        set(value) { patternOverride = value }
     var barcodeFormats: Set<String> = emptySet()
     val pairsOrderAndNumber get() = requiresOrderNumber && kinds.any { !it.isCode }
     var includeROISnapshot = false
@@ -87,11 +95,11 @@ class ScanConfiguration {
     fun snapshot() = ScanConfiguration().also {
         it.phoneLineBreaks=phoneLineBreaks;it.extensionLineBreaks=extensionLineBreaks
         it.kinds=kinds.toSet();it.mode=mode;it.highConfidenceThreshold=highConfidenceThreshold;it.minimumCandidateConfidence=minimumCandidateConfidence
-        it.minimumConfirmations=minimumConfirmations;it.confirmations=confirmations.toMap();it.recognitionIntervalMs=recognitionIntervalMs
+        it.minimumConfirmations=minimumConfirmations;it.confirmations=confirmations.toMap();it.intervalOverride=intervalOverride
         it.candidateWindowMs=candidateWindowMs;it.maxCandidateWindowMs=maxCandidateWindowMs;it.maxFrameAgeMs=maxFrameAgeMs
         it.targetLostResetMs=targetLostResetMs;it.candidateCapacity=candidateCapacity;it.eventCapacity=eventCapacity;it.supportsLineBreaks=supportsLineBreaks
         it.ocrEngine=ocrEngine;it.barcodeEngine=barcodeEngine;it.detectMultipleCodes=detectMultipleCodes;it.parallelRecognition=parallelRecognition
-        it.requiresOrderNumber=requiresOrderNumber;it.orderNumberPattern=orderNumberPattern;it.barcodeFormats=barcodeFormats.toSet();it.includeROISnapshot=includeROISnapshot;it.needAutoPhoto=needAutoPhoto
+        it.requiresOrderNumber=requiresOrderNumber;it.patternOverride=patternOverride;it.barcodeFormats=barcodeFormats.toSet();it.includeROISnapshot=includeROISnapshot;it.needAutoPhoto=needAutoPhoto
     }
 }
 /** Single-owner deterministic core: the Android coordinator invokes every method on main. */
@@ -222,6 +230,7 @@ class ScanCore(config:ScanConfiguration) {
 
     private var orderPattern = configuration.orderNumberPattern?.toRegex()
     private var deliveredKey:String?=null
+    private var numberConflictUntil = Double.NEGATIVE_INFINITY
     private var observedKey:String?=null
     private var decision="scanning"
     private var lostStart:Double?=null
@@ -276,6 +285,7 @@ class ScanCore(config:ScanConfiguration) {
     fun accepts(ticket:ScanTicket)=ticket.session==session && ticket.generation==generation && !completed
     @JvmOverloads fun invalidate(resetDelivered:Boolean=false,newSession:Boolean=false) {
         codeVotes.clear(); previewContact = null; lastVoteScene = null
+        numberConflictUntil = Double.NEGATIVE_INFINITY
         generation++;orderNumber=null;pairAnchor=null;pool.clear();pending.clear();hintFrames.clear();hintSeen.clear();latencies.clear();gaps.clear();lastCapture=null;lastFrame=0;observedKey=null;lostStart=null;lostFrames=0;processingLimited=null;decision="scanning"
         if(resetDelivered){deliveredKey=null;completed=false;referenceScene=null};if(newSession){session=UUID.randomUUID();fieldTracker.reset();activeField=null;referenceScene=null}
     }
@@ -353,7 +363,7 @@ class ScanCore(config:ScanConfiguration) {
         if(referenceScene==null&&(o.fields.isNotEmpty()||o.candidates.isNotEmpty()))referenceScene=scene
         if(o.fields.isEmpty()&&o.candidates.isEmpty()&&o.sceneChanged){
             if(lostStart==null)lostStart=nowMs;lostFrames++
-            if(lostFrames>=3&&nowMs-lostStart!!>=configuration.targetLostResetMs){codeVotes.clear(); previewContact=null; lastVoteScene=null;deliveredKey=null;observedKey=null;orderNumber=null;pairAnchor=null;pool.clear();pending.clear();fieldTracker.reset();activeField=null;referenceScene=null;lostStart=null;lostFrames=0}
+            if(lostFrames>=3&&nowMs-lostStart!!>=configuration.targetLostResetMs){codeVotes.clear(); previewContact=null; lastVoteScene=null;numberConflictUntil=Double.NEGATIVE_INFINITY;deliveredKey=null;observedKey=null;orderNumber=null;pairAnchor=null;pool.clear();pending.clear();fieldTracker.reset();activeField=null;referenceScene=null;lostStart=null;lostFrames=0}
         }else{lostStart=null;lostFrames=0}
         val mixed = configuration.pairsOrderAndNumber
         val codeCandidates = o.candidates.filter { it.kind.isCode && rejection(it).let { r -> r == null || r == "confidence" } }
@@ -494,6 +504,21 @@ class ScanCore(config:ScanConfiguration) {
         }
         if(candidates.isEmpty()){decision="noCandidate";return null}
         val target=key(candidates)
+        // 模糊或补读后，同一位置的不同读数不能沿用之前的票。
+        if (configuration.phoneOrVirtual && o.layoutMetrics["numberNeedsConfirmation"] == 1.0) {
+            numberConflictUntil = nowMs + effectiveWindowMs
+        }
+        val number = numbers.singleOrNull()
+        if (configuration.phoneOrVirtual && number != null && observedKey != target && nowMs <= numberConflictUntil) {
+            val removed = pool.entries.removeAll { (key, entry) ->
+                key != number.key && nowMs - entry.seen <= effectiveWindowMs &&
+                    (entry.box.empty || number.box.empty || entry.box.intersects(number.box))
+            }
+            if (removed) {
+                pool.remove(number.key)
+                numberConflictUntil = nowMs + effectiveWindowMs
+            }
+        }
         if(observedKey!=target){pending.entries.removeAll{key(it.value.candidates)!=target};observedKey=target}
         (if(o.fields.isEmpty())o.extensionBases else emptySet()).forEach {hintFrames[it]=0;hintSeen[it]=nowMs;pool.remove("phone:$it")}
         if(o.fields.isEmpty()&&ScanKind.virtual in configuration.kinds) {
@@ -528,7 +553,9 @@ class ScanCore(config:ScanConfiguration) {
             pool[c.key]=entry
             val window=min(configuration.maxCandidateWindowMs,max(configuration.candidateWindowMs,l+(n-1)*g+200))
             val votes=entry.votes.count {nowMs-it.time<=window}
-            val direct=c.direct&&c.kind!=ScanKind.privacy&&!fieldTracker.recovering(owner)&&c.confidence>configuration.highConfidenceThreshold
+            val verifyNumber = configuration.phoneOrVirtual && (nowMs <= numberConflictUntil ||
+                o.fields.count { !it.privacyOnly && it.candidates.isNotEmpty() } > 1)
+            val direct=!verifyNumber&&c.direct&&c.kind!=ScanKind.privacy&&!fieldTracker.recovering(owner)&&c.confidence>configuration.highConfidenceThreshold
             ready=ready&&(direct||votes>=n);count=min(count,votes);allDirect=allDirect&&direct
         }
         if(o.fields.isNotEmpty()&&activeField?.let{!fieldTracker.allows(it.second.id,it.second.revision)}==true){processingLimited="fieldIncomplete";decision="recovering";return null}

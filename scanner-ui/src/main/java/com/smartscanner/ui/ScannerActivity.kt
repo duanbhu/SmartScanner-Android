@@ -80,7 +80,8 @@ class ScanContract:ActivityResultContract<ScanConfiguration,ScanOutcome>(){
    minimumConfirmations=intent.getIntExtra("hits",3)
    intent.getIntArrayExtra("confirmations")?.let {require(it.size==ScanKind.entries.size);confirmations=ScanKind.entries.zip(it.toList()).toMap()}
    highConfidenceThreshold=intent.getDoubleExtra("high",.95);minimumCandidateConfidence=intent.getDoubleExtra("minimum",.5)
-   recognitionIntervalMs=intent.getDoubleExtra("interval",200.0);candidateWindowMs=intent.getDoubleExtra("window",2000.0);maxCandidateWindowMs=intent.getDoubleExtra("maxWindow",6000.0);maxFrameAgeMs=intent.getDoubleExtra("maxAge",2000.0);targetLostResetMs=intent.getDoubleExtra("lost",800.0)
+   if (intent.hasExtra("interval")) recognitionIntervalMs = intent.getDoubleExtra("interval", recognitionIntervalMs)
+   candidateWindowMs=intent.getDoubleExtra("window",2000.0);maxCandidateWindowMs=intent.getDoubleExtra("maxWindow",6000.0);maxFrameAgeMs=intent.getDoubleExtra("maxAge",2000.0);targetLostResetMs=intent.getDoubleExtra("lost",800.0)
    phoneLineBreaks=if(intent.hasExtra("phoneLineBreaks"))intent.getBooleanExtra("phoneLineBreaks",false)else null;extensionLineBreaks=if(intent.hasExtra("extensionLineBreaks"))intent.getBooleanExtra("extensionLineBreaks",false)else null
    candidateCapacity=intent.getIntExtra("capacity",32);eventCapacity=intent.getIntExtra("events",16);supportsLineBreaks=intent.getBooleanExtra("lineBreaks",false);requiresOrderNumber=intent.getBooleanExtra("requiresOrderNumber",false);includeROISnapshot=intent.getBooleanExtra("roiSnapshot",false);needAutoPhoto=intent.getBooleanExtra("photo",false)
    validate()
