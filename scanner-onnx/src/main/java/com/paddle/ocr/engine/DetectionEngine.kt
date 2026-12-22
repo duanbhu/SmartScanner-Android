@@ -47,11 +47,13 @@ class DetectionEngine(
         }
     }
 
-    fun detect(src: Mat): DetectionResult {
+    fun detect(src: Mat): DetectionResult = detect(src, config.detLimitSideLen)
+
+    internal fun detect(src: Mat, limit: Int): DetectionResult {
         return detect {
             DetPreprocessor.preprocess(
                 src,
-                config.detLimitSideLen,
+                limit,
                 config.detLimitType,
                 config.detMaxSideLimit,
                 config.detImgMode,

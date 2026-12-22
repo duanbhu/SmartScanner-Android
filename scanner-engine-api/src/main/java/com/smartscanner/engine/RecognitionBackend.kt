@@ -14,6 +14,11 @@ interface PhoneRecognitionBackend : RecognitionBackend {
     fun recognizePhones(image: Bitmap, config: ScanConfiguration, allowRetry: Boolean): PhoneReading
 }
 
+/** Optional larger detection pass on a later camera frame, using the same model session. */
+interface AdaptivePhoneBackend : PhoneRecognitionBackend {
+    fun recognizeDetailedPhones(image: Bitmap, config: ScanConfiguration, allowRetry: Boolean): PhoneReading
+}
+
 data class PhoneReading(val lines: List<ScanLine>, val retried: Boolean, val recovered: Boolean)
 
 interface BarcodeRecognitionBackend:AutoCloseable {

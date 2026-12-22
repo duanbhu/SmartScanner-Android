@@ -35,6 +35,21 @@ class ReceiptWrapTest {
         assertNull(join(address,tail,tail))
     }
 
+    @Test fun weakTailRequiresAnExactReread() {
+        val head = ScanLine("15500001111转123", .98, Box(10.0,10.0,220.0,32.0))
+        val zero = ScanLine("0", .35f.toDouble(), Box(12.0,46.0,11.0,14.0))
+        assertTrue(ReceiptWrap.isWeakTail("0", .35f))
+        assertFalse(ReceiptWrap.isWeakTail("0", .349f))
+        assertFalse(ReceiptWrap.isWeakTail("0", .50f))
+        assertFalse(ReceiptWrap.isWeakTail("00", .4f))
+        assertFalse(ReceiptWrap.isWeakTail("*", .4f))
+        assertEquals(head.text+"0", join(head,zero,retry="0"))
+        assertNull(join(head,zero,ext=false,retry="0"))
+        assertNull(join(head,zero.copy(confidence=.34),retry="0"))
+        assertFalse(join(head,zero,retry="1") == head.text+"0")
+        assertFalse(join(head,zero) == head.text+"0")
+    }
+
     @Test fun smallExtensionAndDuplicate() {
         fun head(s: String) = ScanLine(s, .98, Box(10.0,10.0,220.0,32.0))
         val zero = ScanLine("0", .70, Box(12.0,46.0,11.0,14.0))

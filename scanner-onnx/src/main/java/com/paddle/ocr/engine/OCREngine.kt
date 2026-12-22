@@ -15,6 +15,7 @@
 package com.paddle.ocr.engine
 
 import android.content.Context
+import com.paddle.ocr.ReceiptWrap
 import android.graphics.Bitmap
 import com.paddle.ocr.EngineConfig
 import com.paddle.ocr.PaddleOCRConfig
@@ -60,6 +61,9 @@ class OCREngine(
         return runWithOwnedMat(srcMat)
     }
 
+    internal fun runForPhone(bitmap: Bitmap, includeTailEvidence: Boolean, detailed: Boolean = false): OCREngineResult =
+        runWithOwnedMat(BitmapUtils.bitmapToBGRMat(bitmap), includeTailEvidence, detailed)
+
     // 复用识别会话，补读不再执行文本检测。
     internal fun reread(bitmap: Bitmap, box: OCRBox, stretch: Boolean): OCRResult? {
         val src = BitmapUtils.bitmapToBGRMat(bitmap)
@@ -84,17 +88,17 @@ class OCREngine(
         return runWithOwnedMat(srcMat)
     }
 
-    private fun runWithOwnedMat(srcMat: org.opencv.core.Mat): OCREngineResult {
+    private fun runWithOwnedMat(srcMat: org.opencv.core.Mat, includeTailEvidence: Boolean = false, detailed: Boolean = false): OCREngineResult {
         return try {
-            run(srcMat)
+            run(srcMat, includeTailEvidence, detailed)
         } finally {
             srcMat.release()
         }
     }
 
-    private fun run(srcMat: org.opencv.core.Mat): OCREngineResult {
+    private fun run(srcMat: org.opencv.core.Mat, includeTailEvidence: Boolean, detailed: Boolean): OCREngineResult {
         val totalStart = System.currentTimeMillis()
-        val detResult = detectionEngine.detect(srcMat)
+        val detResult = if (detailed) detectionEngine.detect(srcMat, 960) else detectionEngine.detect(srcMat)
         val boxes = detResult.boxes
 
         if (boxes.isEmpty()) {
@@ -157,7 +161,8 @@ class OCREngine(
                     for (j in batchResult.texts.indices) {
                         val boxIdx = batchBoxIndices[j]
                         val (text, confidence) = batchResult.texts[j]
-                        if (confidence >= config.recScoreThresh) {
+                        if (confidence >= config.recScoreThresh ||
+                            (includeTailEvidence && ReceiptWrap.isWeakTail(text, confidence))) {
                             allResults.add(
                                 OCRResult(
                                     box = sortedBoxes[boxIdx],

@@ -33,7 +33,8 @@ internal class PhoneRecovery(
     private val image: Bitmap,
     private val engine: OCREngine,
     private val config: ScanConfiguration,
-    private val allowRetry: Boolean
+    private val allowRetry: Boolean,
+    private val detailed: Boolean = false
 ) {
     private var retried = false
 
@@ -44,13 +45,22 @@ internal class PhoneRecovery(
     }
 
     fun read(): PhoneReading {
-        val rows = engine.run(image).results.map(::Row)
+        val ext = config.extensionLineBreaks ?: config.supportsLineBreaks
+        val raw = engine.runForPhone(image, ext && allowRetry, detailed).results.map(::Row)
+        // 低分单字只参与分机尾数的几何匹配，不能流入普通解析、独立计票或作为主号补读。
+        val rows = raw.filter { it.line.confidence >= .50 }
         val lines = rows.map { it.line }
-        val improved = if (rows.size in 1..32) recover(rows, lines) else null
+        val improved = if (rows.size in 1..32) recover(rows, lines, raw) else null
         return PhoneReading(improved ?: lines, retried, improved != null)
     }
 
-    private fun recover(rows: List<Row>, lines: List<ScanLine>): List<ScanLine>? {
+    private fun recover(rows: List<Row>, lines: List<ScanLine>, raw: List<Row>): List<ScanLine>? {
+        if (raw.size != rows.size && raw.size <= 32) {
+            ReceiptWrap.join(raw.map { it.line }, raw.map { it.slope }, raw.map { it.height },
+                phone = false, ext = true) { i ->
+                retry(raw[i].result.box, true)?.takeIf { it.confidence >= .90f }?.text
+            }?.let { joined -> return joined.filter { it.confidence >= .50 } }
+        }
         ReceiptWrap.join(lines, rows.map { it.slope }, rows.map { it.height },
             config.phoneLineBreaks ?: config.supportsLineBreaks, config.extensionLineBreaks ?: config.supportsLineBreaks) { i ->
             retry(rows[i].result.box, true)?.takeIf { it.confidence >= .90f }?.text

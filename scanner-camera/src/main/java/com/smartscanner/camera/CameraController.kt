@@ -8,6 +8,9 @@ import android.util.Size
 import android.util.Log
 import android.view.MotionEvent
 import androidx.camera.core.*
+import androidx.camera.core.resolutionselector.AspectRatioStrategy
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
@@ -70,6 +73,14 @@ class CameraController(private val context:Context,private val preview:PreviewVi
       val policy=ScannerResolutionPolicy(preview.width,preview.height,info.getSensorRotationDegrees(rotation))
       previewBuilder.setResolutionSelector(scannerResolutionSelector(policy,1920L*1080))
       analysisBuilder.setResolutionSelector(scannerResolutionSelector(policy,1920L*1080))
+     }else if(session.adaptivePhone){
+      // 以传感器方向选取 16:9，保留低分辨率回退，避免竖屏协商到超大正方形帧。
+      val selector=ResolutionSelector.Builder()
+       .setAspectRatioStrategy(AspectRatioStrategy.RATIO_16_9_FALLBACK_AUTO_STRATEGY)
+       .setResolutionStrategy(ResolutionStrategy(Size(1920,1080),ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER))
+       .build()
+      previewBuilder.setResolutionSelector(selector)
+      analysisBuilder.setResolutionSelector(selector)
      }else{previewBuilder.setTargetResolution(Size(1280,720));analysisBuilder.setTargetResolution(Size(1280,720))}
      val pr=previewBuilder.build().also{it.setSurfaceProvider(preview.surfaceProvider)}
      val a=analysisBuilder.setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).setOutputImageFormat(if(directY)ImageAnalysis.OUTPUT_IMAGE_FORMAT_YUV_420_888 else ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888).build()

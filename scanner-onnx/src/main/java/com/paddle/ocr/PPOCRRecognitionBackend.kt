@@ -4,9 +4,9 @@ import android.content.Context
 import android.graphics.Bitmap
 import com.paddle.ocr.engine.OCREngine
 import com.smartscanner.core.ScanConfiguration
-import com.smartscanner.engine.PhoneRecognitionBackend
+import com.smartscanner.engine.AdaptivePhoneBackend
 
-class PPOCRRecognitionBackend(private val context: Context) : PhoneRecognitionBackend {
+class PPOCRRecognitionBackend(private val context: Context) : AdaptivePhoneBackend {
     override val supportsLocalRefinement = true
     private var ocr: OCREngine? = null
 
@@ -18,6 +18,9 @@ class PPOCRRecognitionBackend(private val context: Context) : PhoneRecognitionBa
 
     override fun recognizePhones(image: Bitmap, config: ScanConfiguration, allowRetry: Boolean) =
         PhoneRecovery(image, engine(), config, allowRetry).read()
+
+    override fun recognizeDetailedPhones(image: Bitmap, config: ScanConfiguration, allowRetry: Boolean) =
+        PhoneRecovery(image, engine(), config, allowRetry, detailed = true).read()
 
     override fun close() {
         ocr?.release()

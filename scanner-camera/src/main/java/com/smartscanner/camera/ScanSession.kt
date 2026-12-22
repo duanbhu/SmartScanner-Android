@@ -106,6 +106,7 @@ class ScanSession(context: Context):AutoCloseable {
  }
  @Volatile private var latestCaptured=Double.NEGATIVE_INFINITY
  private val retryBudget=LocalRetryBudget()
+ private val phoneDetection=AdaptivePhoneDetection()
  private var backend:RecognitionBackend?=null // worker-owned; never replaced concurrently
  private var backendEngine:OcrEngine?=null
  private var codeBackend:BarcodeRecognitionBackend?=null
@@ -123,6 +124,7 @@ class ScanSession(context: Context):AutoCloseable {
  }
  private var core=ScanCore(ScanConfiguration())
  private var config=core.configuration.snapshot()
+ internal val adaptivePhone get()=isConfigured && ocrEngine==OcrEngine.PPOCR && config.kinds==ScanScenario.PHONE_OR_VIRTUAL.kinds
  internal val isCodeOnly:Boolean get()=isConfigured && config.kinds.all { it.isCode }
  /** Snapshot requests retain the Bitmap path; OCR/mixed/ML Kit never enter direct-Y. */
  internal val usesDirectLuminance:Boolean get()=isCodeOnly&&barcodeEngine==BarcodeEngine.ZXING_CPP&&!config.includeROISnapshot
@@ -160,7 +162,7 @@ class ScanSession(context: Context):AutoCloseable {
   c.validateEngines()
   onMain{
    check(!closed)
-   val previousInput=Pair(isCodeOnly,usesDirectLuminance)
+   val previousInput=Triple(isCodeOnly,usesDirectLuminance,adaptivePhone)
    val selectedEngine = c.ocrEngine
    val selectedBarcode = c.barcodeEngine
    val error = selectedEngine?.let(RecognitionBackends::availabilityError)
@@ -173,7 +175,7 @@ class ScanSession(context: Context):AutoCloseable {
     if(codeBackendEngine!=selectedBarcode){codeBackend?.close();codeBackend=null;codeBackendEngine=null}
    }
    active=error==null&&foreground&&!manuallyPaused&&!stopped&&thermal<4
-   if(previousInput!=Pair(isCodeOnly,usesDirectLuminance))cameraInputChanged?.invoke()
+   if(previousInput!=Triple(isCodeOnly,usesDirectLuminance,adaptivePhone))cameraInputChanged?.invoke()
    status(when{error!=null->"failed: EngineUnavailableException";stopped->"stopped";thermal>=4->"thermalPaused";!active->"paused";else->"scanning"})
   }
  }
@@ -230,6 +232,13 @@ class ScanSession(context: Context):AutoCloseable {
      val start=nowMs()
      val decoder = selectedCodes?.let(::codes)
      val recognizer = selectedEngine?.let(::backend)
+     val small=Bitmap.createScaledBitmap(roi!!,16,8,true);val pixels=IntArray(128);small.getPixels(pixels,0,16,0,0,16,8)
+     val luma=DoubleArray(128){i->val p=pixels[i];(.299*((p shr 16)and 255)+.587*((p shr 8)and 255)+.114*(p and 255))/255}
+     val scene=SceneFingerprint(luma)
+     if(small!==roi)small.recycle()
+     val adaptive = recognizer is AdaptivePhoneBackend && snapshot.kinds == ScanScenario.PHONE_OR_VIRTUAL.kinds
+     val detailed = adaptive && phoneDetection.begin(ticket, scene, maxOf(roi.width, roi.height),
+         thermal, AdaptivePhoneDetection.hasDetail(luma))
      val codeImage = images.preview
      fun decode(): Pair<List<ScanCandidate>, Double> {
       if (decoder == null) return emptyList<ScanCandidate>() to 0.0
@@ -240,7 +249,7 @@ class ScanSession(context: Context):AutoCloseable {
      fun recognize(): Pair<ScanObservation, Double> {
       if (recognizer == null) return ScanObservation(emptyList()) to 0.0
       val start = nowMs()
-      val parsed = recognizeFrameText(recognizer, roi, snapshot, thermal <= 1)
+      val parsed = recognizeFrameText(recognizer, roi, snapshot, thermal <= 1, detailed)
       return parsed to (nowMs() - start)
      }
      val (codeResult, textResult) = if (snapshot.parallelRecognition && decoder != null && recognizer != null && thermal <= 1) {
@@ -255,8 +264,10 @@ class ScanSession(context: Context):AutoCloseable {
      val (decoded, codeMs) = codeResult
      val (parsed, textMs) = textResult
      var observation = parsed
-     val localRefinement = recognizer?.supportsLocalRefinement == true && parsed.layoutMetrics["lineRetryCount"] == null
-     val metrics = observation.layoutMetrics + mapOf(
+     val localRefinement = !detailed && recognizer?.supportsLocalRefinement == true && parsed.layoutMetrics["lineRetryCount"] == null
+     val phoneMetrics = if (adaptive) mapOf("detLimit" to if (detailed) 960.0 else 640.0,
+         "roiWidth" to roi.width.toDouble(), "roiHeight" to roi.height.toDouble()) else emptyMap()
+     val metrics = observation.layoutMetrics + phoneMetrics + mapOf(
          "barcodeWidth" to codeImage.width.toDouble(), "barcodeHeight" to codeImage.height.toDouble(),
          "barcodeTotalMs" to codeMs, "barcodeCandidates" to decoded.size.toDouble(), "textTotalMs" to textMs,
          "queueMs" to conversionStart - ticket.capturedMs,
@@ -272,9 +283,6 @@ class ScanSession(context: Context):AutoCloseable {
      observation.layoutMetrics=observation.layoutMetrics+mapOf("frameConversionMs" to conversionMs)
      var uri:Uri?=null
      if(writeSnapshot){val dir=File(app.cacheDir,"smartscanner").apply{mkdirs()};val file=File(dir,"roi.jpg");file.outputStream().use{roi!!.compress(Bitmap.CompressFormat.JPEG,90,it)};uri=FileProvider.getUriForFile(app,fileProviderAuthority,file)}
-     val small=Bitmap.createScaledBitmap(roi!!,16,8,true);val pixels=IntArray(128);small.getPixels(pixels,0,16,0,0,16,8)
-     val scene=SceneFingerprint(DoubleArray(128){i->val p=pixels[i];(.299*((p shr 16)and 255)+.587*((p shr 8)and 255)+.114*(p and 255))/255})
-     if(small!==roi)small.recycle()
      val work=Work(roi!!,full,observation,ticket,(nowMs()-start).toLong(),uri,scene,snapshot,selectedEngine,localRefinement)
      handed=true;main.post{acceptRaw(work)}
     }catch(error:Throwable){main.post{if(active&&core.accepts(ticket)){lastError=error;if(error is EngineUnavailableException)engineError=error;failures++;if(error is EngineUnavailableException||failures>=5){suspend();status("failed: ${error.javaClass.simpleName}")}else status("frameFailed")};releaseAdmission()}}
@@ -300,18 +308,22 @@ class ScanSession(context: Context):AutoCloseable {
   if(right<=x||bottom<=y)return w.observation
   val crop=Bitmap.createBitmap(w.roi,x,y,right-x,bottom-y);val scaled=Bitmap.createScaledBitmap(crop,crop.width*2,crop.height*2,true)
   try {
-   val replacements=backend(checkNotNull(w.engine)).recognizeText(scaled).map{val b=it.box;ScanLine(it.text,it.confidence,Box(b.x/2+x,b.y/2+y,b.width/2,b.height/2))}
+   val replacements=backend(checkNotNull(w.engine)).recognizeText(scaled).map{val b=it.box;it.copy(box = Box(b.x/2+x,b.y/2+y,b.width/2,b.height/2))}
    if(replacements.isEmpty())return w.observation
    val rect=Box(x.toDouble(),y.toDouble(),(right-x).toDouble(),(bottom-y).toDouble())
    val retained=w.observation.sourceLines.filter{!it.box.intersects(rect)}
    val parsed=NumberParser.extract(retained+replacements,w.snapshot.supportsLineBreaks,w.observation.imageBounds,w.observation.clippedBoxes,phoneLineBreaks=w.snapshot.phoneLineBreaks,extensionLineBreaks=w.snapshot.extensionLineBreaks)
-   return w.observation.reconcilingLocal(parsed.copy(candidates=parsed.candidates+w.observation.candidates.filter{it.kind==ScanKind.barcode||it.kind==ScanKind.qrcode}).also{it.layoutMetrics=parsed.layoutMetrics})
+   return w.observation.reconcilingLocal(parsed.copy(candidates=parsed.candidates+w.observation.candidates.filter{it.kind==ScanKind.barcode||it.kind==ScanKind.qrcode}).also{it.layoutMetrics=w.observation.layoutMetrics+parsed.layoutMetrics})
   }finally{if(scaled!==crop)scaled.recycle();if(crop!==w.roi)crop.recycle()}
  }
- private fun finish(o:ScanObservation,t:ScanTicket,elapsed:Long,uri:Uri?,scene:SceneFingerprint,image:Bitmap?) {
+ private fun finish(input:ScanObservation,t:ScanTicket,elapsed:Long,uri:Uri?,scene:SceneFingerprint,image:Bitmap?) {
   if(!active||!core.accepts(t))return
   failures=0;lastError=null;val now=(SystemClock.elapsedRealtimeNanos()/1000000.0)
-  val event=core.consume(o,t,now,interval(),scene);status(core.processingLimited?:"scanning")
+  val o = if (adaptivePhone) phoneDetection.review(input) else input
+  val event=core.consume(o,t,now,interval(),scene)
+  if(adaptivePhone && now-t.capturedMs<=config.maxFrameAgeMs)
+   phoneDetection.finish(t,o,core)
+  status(core.processingLimited?:"scanning")
   if(image!=null)trace(o,image,t,event,now)
   diagnosticListener?.onFrame(t.frame,now-t.capturedMs,elapsed,core.candidateCount,core.effectiveWindowMs)
   val mixed = config.pairsOrderAndNumber

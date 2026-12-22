@@ -25,6 +25,17 @@ class PhoneAndOrderTest {
         }
     }
 
+    @Test fun extensionCanOnlyTakeAStandaloneFourthDigit() {
+        val first = ScanLine(main, .99, Box(20.0, 50.0, 240.0, 20.0))
+        fun read(tail: String) = NumberParser.extract(listOf(first,
+            ScanLine(tail, .99, Box(20.0, 75.0, tail.length * 12.0, 20.0))),
+            true, Box(0.0, 0.0, 360.0, 180.0)).candidates.filter { it.kind == ScanKind.virtual }.map { it.value }
+        for (note in listOf("若无法接通，请将订单号短信发至“1", "短信发至1", "备注：1"))
+            assertEquals(listOf(main), read(note))
+        assertEquals(listOf(main+"1"), read(" 1 "))
+        assertEquals(listOf(main+"0"), read("0"))
+    }
+
     @Test fun filterShortCodesBeforeAmbiguityCheck() {
         val config = ScanScenario.ORDER_NUMBER.configuration()
         fun scan(vararg values: String): String? {

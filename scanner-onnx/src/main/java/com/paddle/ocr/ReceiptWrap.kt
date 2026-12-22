@@ -5,6 +5,9 @@ import kotlin.math.abs
 import kotlin.math.min
 
 internal object ReceiptWrap {
+    fun isWeakTail(text: String, confidence: Float) =
+        confidence >= .35f && confidence < .50f && text.length == 1 && text[0] in '0'..'9'
+
     private val splitExtension = Regex("1[3-9][0-9]{9,10}转[0-9]{3}")
     private val phoneStart = Regex("1[3-9][0-9]{1,7}")
     private val hanEnd = Regex("""[\u4e00-\u9fff]{2}$""")
@@ -29,7 +32,7 @@ internal object ReceiptWrap {
             for ((j,b) in lines.withIndex()) {
                 val tail = b.text
                 if (i == j || a.box.empty || b.box.empty || tail.length != (if (virtual) 1 else 11-prefix.length) || !tail.all { it in '0'..'9' } ||
-                    b.confidence < (if (virtual) .35 else .85) ||
+                    b.confidence < (if (virtual) .35f.toDouble() else .85) ||
                     heights[j] < h * (if (virtual) .35 else .55) || heights[j] > h * 1.55) continue
                 val dx = a.box.cx - b.box.cx
                 val dy = b.box.cy - a.box.cy

@@ -14,6 +14,7 @@ android {
     publishing { singleVariant("release") { withSourcesJar() } }
 }
 dependencies {
+    testImplementation(libs.junit)
     api(project(":scanner-capture"))
     if (providers.gradleProperty("smartscannerGoogle").orNull == "true") {
         androidTestImplementation(project(":scanner-google"))

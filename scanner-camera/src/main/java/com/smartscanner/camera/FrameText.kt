@@ -2,14 +2,18 @@ package com.smartscanner.camera
 
 import android.graphics.Bitmap
 import com.smartscanner.core.*
+import com.smartscanner.engine.AdaptivePhoneBackend
 import com.smartscanner.engine.PhoneRecognitionBackend
 import com.smartscanner.engine.RecognitionBackend
 import kotlin.math.abs
 
 internal fun recognizeFrameText(backend: RecognitionBackend, image: Bitmap, config: ScanConfiguration,
-                                allowRetry: Boolean): ScanObservation {
-    val reading = if (backend is PhoneRecognitionBackend && config.kinds == ScanScenario.PHONE_OR_VIRTUAL.kinds)
-        backend.recognizePhones(image, config, allowRetry) else null
+                                allowRetry: Boolean, detailed: Boolean = false): ScanObservation {
+    val reading = when {
+        backend !is PhoneRecognitionBackend || config.kinds != ScanScenario.PHONE_OR_VIRTUAL.kinds -> null
+        detailed && backend is AdaptivePhoneBackend -> backend.recognizeDetailedPhones(image, config, allowRetry)
+        else -> backend.recognizePhones(image, config, allowRetry)
+    }
     val lines = reading?.lines ?: backend.recognizeText(image)
     val parsed = NumberParser.extract(lines, config.supportsLineBreaks,
         Box(0.0, 0.0, image.width.toDouble(), image.height.toDouble()),

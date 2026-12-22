@@ -236,7 +236,12 @@ object NumberParser {
                         if(!strong)break
                     }
                     val previous=group.last();val height=maxOf(previous.box.height,next.box.height)
-                    val lastExtensionDigit=consumed==14&&next.confidence>=.50&&Regex("^[0-9]$").matches(p)&&next.box.y-previous.box.bottom<=height&&kotlin.math.abs(next.box.x-previous.box.x)<=height;if((consumed>=14&&!lastExtensionDigit)||p.isEmpty()||!extensionTail(p))break}
+                    // payload 会剥离“短信发至”等前缀，补第四位时必须核对原行。
+                    val lastExtensionDigit = consumed == 14 && next.confidence >= .50 &&
+                        next.text.trim() == p && p.length == 1 && p[0] in '0'..'9' &&
+                        next.box.y - previous.box.bottom <= height && kotlin.math.abs(next.box.x - previous.box.x) <= height
+                    if ((consumed >= 14 && !lastExtensionDigit) || p.isEmpty() || !extensionTail(p)) break
+                }
                 val previous=group.last();val h=maxOf(previous.box.height,next.box.height)
                 if(next.box.y-previous.box.bottom<=h&&kotlin.math.abs(next.box.x-previous.box.x)<=h)strongConnections++ else weakConnections++
                 group.add(next);j++

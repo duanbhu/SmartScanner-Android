@@ -1,5 +1,6 @@
 package com.smartscanner.sample.java;
 import android.Manifest;
+import android.graphics.RectF;
 import android.os.Bundle;
 import android.os.Build;
 import android.os.VibrationEffect;
@@ -24,6 +25,14 @@ public class MainActivity extends ComponentActivity {
   config.setSupportsLineBreaks(true);
   if (!model.getSession().isConfigured()) model.getSession().configure(config);
   scanner = new ScannerView(this);
+  // 与 MobileExt 群呼一致，边框和 OCR 共用按预览宽度缩放的区域。
+  scanner.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) -> {
+   int width = r - l, height = b - t;
+   if (width <= 0 || height <= 0 || (width == oldR - oldL && height == oldB - oldT)) return;
+   float boxHeight = Math.min(1f, width * (82f / 375f) / height);
+   float top = Math.min(.32f, 1f - boxHeight);
+   scanner.setScanRegion(new RectF(22f / 375f, top, 353f / 375f, top + boxHeight));
+  });
   FrameLayout root = new FrameLayout(this);
   root.addView(scanner, new FrameLayout.LayoutParams(-1, -1));
   TextView label = new TextView(this);

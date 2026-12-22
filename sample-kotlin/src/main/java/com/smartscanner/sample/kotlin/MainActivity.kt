@@ -130,6 +130,18 @@ class MainActivity:ComponentActivity(){
   listOf(pairPanel, guide, pairStatus).forEach { it.visibility = View.GONE }
  }
 
+ // MobileExt 群呼按 375 宽设计稿缩放，边框和 OCR 共用同一个区域。
+ private fun updatePhoneRegion() {
+  if (diagnosticScene != ScanScenario.PHONE_OR_VIRTUAL || scanner.width <= 0 || scanner.height <= 0) return
+  val height = (scanner.width * (82f / 375f) / scanner.height).coerceAtMost(1f)
+  val top = minOf(.32f, 1f - height)
+  val next = RectF(22f / 375f, top, 353f / 375f, top + height)
+  if (next != region) {
+   scanner.setScanRegion(next)
+   region = next
+  }
+ }
+
  // Same geometry as CameraScanView.nearLine. Only OCR receives this crop.
  private fun updatePairRegion() {
   if (!paired || scanner.width == 0 || scanner.height == 0 || guide.width == 0 || guide.height == 0) return
@@ -207,6 +219,7 @@ class MainActivity:ComponentActivity(){
  private val diagnosticRows=ArrayDeque<String>() // writer-owned; bounded, numeric values only
  private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()){if(it)scanner.bind(this,model.session)else {currentStatus="请允许使用相机";renderStatus()}}
  override fun onCreate(state:Bundle?){super.onCreate(state);scanner=ScannerView(this).apply{setScanRegion(RectF(0f,0f,1f,1f))};val root=FrameLayout(this);root.addView(scanner);label=TextView(this).apply{setTextColor(-1);setBackgroundColor(0xaa000000.toInt());text=scanPrompt;textSize=20f};root.addView(label,FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));val reset=Button(this).apply{text="重新识别当前目标";setOnClickListener{lastResult="";currentStatus="scanning";renderStatus();model.session.rescanCurrentTarget()}};root.addView(reset,FrameLayout.LayoutParams(-2,140,Gravity.TOP or Gravity.END))
+  scanner.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ -> updatePhoneRegion() }
   setupPairLayout(root)
   ViewCompat.setOnApplyWindowInsetsListener(root) { view, insets ->
    val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
@@ -237,6 +250,7 @@ class MainActivity:ComponentActivity(){
    reset.visibility = label.visibility
    clearPair()
    if (c.kinds.all { it.isCode }) scanner.setScanRegion(RectF(0f, 0f, 1f, 1f))
+   else if (scene == ScanScenario.PHONE_OR_VIRTUAL) updatePhoneRegion()
    else if (!paired) scanner.useDefaultScanRegion()
    else if (region == null) scanner.useDefaultScanRegion(verticalOffsetDp = 52f)
    scanner.shadesOutsideScanRegion = !paired
